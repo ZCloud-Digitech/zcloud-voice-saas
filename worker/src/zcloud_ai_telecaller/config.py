@@ -45,12 +45,47 @@ class Settings(BaseSettings):
     gemini_model: str = Field(
         default="gemini-3.8-live",
         validation_alias="GEMINI_MODEL",
-        description="Google Gemini model identifier (e.g. 'gemini-3.8-live', 'gemini-2.5-flash')",
+        description="Gemini Live model, used ONLY when USE_REALTIME_AUDIO=true (audio-to-audio; bypasses guardrails)",
+    )
+    llm_model_primary: str = Field(
+        default="gemini-3.5-flash-lite",
+        validation_alias="LLM_MODEL_PRIMARY",
+        description="Default text LLM for ordinary conversation turns",
+    )
+    llm_model_complex: str = Field(
+        default="gemini-3.8-flash",
+        validation_alias="LLM_MODEL_COMPLEX",
+        description="Text LLM for complex / tool-calling turns (booking, cancel, reschedule, transfer)",
     )
     use_realtime_audio: bool = Field(
-        default=True,
+        default=False,
         validation_alias="USE_REALTIME_AUDIO",
-        description="Enable native real-time audio-to-audio streaming via Gemini Live API",
+        description=(
+            "Opt-in Gemini Live audio-to-audio. OFF by default because it bypasses STT, so the per-turn "
+            "prompt-injection / emergency / medical guardrails cannot run on spoken audio."
+        ),
+    )
+
+    # Speech stack
+    speech_provider: str = Field(
+        default="sarvam",
+        validation_alias="SPEECH_PROVIDER",
+        description="'sarvam' (realtime STT + Bulbul streaming TTS) or 'local' (faster-whisper + Piper, dev only)",
+    )
+    sarvam_stt_model: str = Field(
+        default="saaras:v3-realtime",
+        validation_alias="SARVAM_STT_MODEL",
+        description="Sarvam realtime STT model",
+    )
+    sarvam_stt_mode: Optional[str] = Field(
+        default=None,
+        validation_alias="SARVAM_STT_MODE",
+        description="Override Sarvam STT mode (transcribe/codemix/translit...). Default: codemix for Tamil, transcribe for English",
+    )
+    sarvam_tts_speaker: str = Field(
+        default="shreya",
+        validation_alias="SARVAM_TTS_SPEAKER",
+        description="Default Bulbul v3 speaker when the tenant has no valid voice configured",
     )
 
     # Local STT (faster-whisper) settings

@@ -15,6 +15,7 @@
  * 12. Idempotency against tool retries
  */
 
+import { sipTransferDeps } from '../services/sip.service';
 import { NextRequest } from 'next/server';
 import { db } from '../lib/db';
 import { POST as getClinicInfo } from '../app/api/internal/clinic/info/route';
@@ -431,14 +432,25 @@ async function runPhase3Suite() {
       callId: testCall.id,
       reason: 'Caller requested to speak with front desk nurse',
       callerNumber: '+919876543210',
+      roomName: 'room-phase3-transfer',
+      participantIdentity: 'sip_+919876543210',
     });
+    // Real REFER path with a stubbed LiveKit SIP client (no network): the call is only marked
+    // TRANSFERRED because the (stubbed) carrier accepted the REFER.
+    process.env.LIVEKIT_URL = 'wss://livekit.test.invalid';
+    process.env.LIVEKIT_API_KEY = 'test-key';
+    process.env.LIVEKIT_API_SECRET = 'test-secret';
+    delete process.env.SIP_SIMULATION_MODE;
+    sipTransferDeps.createSipClient = () => ({ transferSipParticipant: async () => ({}) }) as any;
     const resTransfer = await requestTransfer(reqTransfer);
     const dataTransfer = await resTransfer.json();
     assert(
       resTransfer.status === 200 &&
       dataTransfer.success &&
       typeof dataTransfer.data.transferNumber === 'string' &&
-      typeof dataTransfer.data.fallbackMessage === 'string',
+      typeof dataTransfer.data.fallbackMessage === 'string' &&
+      dataTransfer.data.transferStatus === 'TRANSFERRED' &&
+      dataTransfer.data.transferred === true,
       'request_human_transfer returns transfer contact and fallback message'
     );
 

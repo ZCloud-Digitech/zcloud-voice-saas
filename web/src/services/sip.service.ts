@@ -76,12 +76,24 @@ export interface SipTransferParams {
 }
 
 export interface SipTransferResult {
+  /** true only when the SIP REFER was accepted by LiveKit/the carrier. */
   transferred: boolean;
+  /** TRANSFERRED = REFER accepted; FAILED = attempted and rejected/errored; SKIPPED = not attempted. */
+  status: 'TRANSFERRED' | 'FAILED' | 'SKIPPED';
+  /** Empty when no destination is configured for the tenant. */
   targetNumber: string;
-  mode: 'SIP_REFER' | 'SIMULATED_BOUNDARY';
+  mode: 'SIP_REFER' | 'NONE';
+  /** What the agent should say to the caller. Truthful for every status. */
   fallbackMessage: string;
   reason?: string;
+  /** Machine-readable explanation for FAILED / SKIPPED. */
+  error?: string;
 }
+
+/** Injectable for tests; production builds a real LiveKit SipClient. */
+export const sipTransferDeps = {
+  createSipClient: (host: string, key: string, secret: string) => new SipClient(host, key, secret),
+};
 
 /**
  * Safely parses JSON with fallback.
@@ -465,134 +477,136 @@ export async function executeSipTransfer(
     .filter((n): n is string => Boolean(n && typeof n === 'string' && n.trim()))
     .map(normalizePhoneNumber);
 
-  const defaultTarget = allowedDestinations[0] || '+918040001000';
+  const defaultTarget = allowedDestinations[0] || '';
 
   let effectiveTarget = defaultTarget;
   if (targetNumber && targetNumber.trim()) {
     const normalizedRequested = normalizePhoneNumber(targetNumber);
     // Security check: Target MUST match configured clinic destination
-    const isAllowed = allowedDestinations.length === 0 || allowedDestinations.includes(normalizedRequested);
+    const isAllowed = allowedDestinations.length > 0 && allowedDestinations.includes(normalizedRequested);
     if (!isAllowed) {
       throw new Error(`TRANSFER_SECURITY_VIOLATION: Requested transfer destination ${targetNumber} is not an authorized clinic destination.`);
     }
     effectiveTarget = normalizedRequested;
   }
 
-  // Validate E.164 identity
+  const reasonText = reason || 'Caller requested human assistance';
+  const callbackAdvice = (profile?.phone || tenant?.phone)
+    ? `Please call us directly at ${profile?.phone || tenant?.phone}, or I can take a message for a callback.`
+    : 'I can take a message so our team can call you back.';
+
+  const recordEvent = async (eventType: string, payload: Record<string, any>) => {
+    if (!callId) return;
+    try {
+      await db.callEvent.create({
+        data: { callId, eventType, payload: JSON.stringify({ ...payload, timestamp: new Date().toISOString() }) },
+      });
+    } catch (e) {
+      console.warn(`[SIP Service] Notice: Could not record ${eventType} event:`, e);
+    }
+  };
+
+  const finish = async (
+    status: 'FAILED' | 'SKIPPED',
+    error: string,
+    message: string
+  ): Promise<SipTransferResult> => {
+    await recordEvent(status === 'FAILED' ? 'TRANSFER_FAILED' : 'TRANSFER_SKIPPED', {
+      transferTarget: effectiveTarget || null,
+      reason: reasonText,
+      error,
+    });
+    return {
+      transferred: false,
+      status,
+      targetNumber: effectiveTarget,
+      mode: 'NONE',
+      fallbackMessage: message,
+      reason: reasonText,
+      error,
+    };
+  };
+
+  // No destination configured: nothing to transfer to. Never invent a number.
+  if (!effectiveTarget) {
+    return finish(
+      'SKIPPED',
+      'NO_TRANSFER_DESTINATION',
+      `I am sorry, I cannot transfer your call right now. ${callbackAdvice}`
+    );
+  }
+
   const valTarget = validateSipIdentity(effectiveTarget);
   if (!valTarget.isValid) {
     throw new Error(`INVALID_TRANSFER_DESTINATION: Transfer destination ${effectiveTarget} is not a valid E.164 phone number.`);
   }
 
-  const fallbackMessage =
-    transferRules.handoffMessage ||
-    `Please hold while I connect you with our clinic staff directly at ${effectiveTarget}.`;
+  await recordEvent('TRANSFER_REQUESTED', {
+    targetNumber: effectiveTarget,
+    reason: reasonText,
+    callerNumber: callerNumber || 'Unknown',
+  });
 
   const livekitKey = process.env.LIVEKIT_API_KEY;
   const livekitSecret = process.env.LIVEKIT_API_SECRET;
   const livekitUrl = process.env.LIVEKIT_URL;
-  const isSimulationMode = process.env.SIP_SIMULATION_MODE === 'true';
+  const unavailableMessage = `I am sorry, I could not connect you to our staff just now. ${callbackAdvice}`;
+  const fallbackMessage =
+    transferRules.handoffMessage ||
+    `Please hold while I connect you with our clinic staff directly at ${effectiveTarget}.`;
 
-  let transferMode: 'SIP_REFER' | 'SIMULATED_BOUNDARY' = 'SIMULATED_BOUNDARY';
-  let transferSuccess = false;
-
-  // Record TRANSFER_REQUESTED event
-  if (callId) {
-    try {
-      await db.callEvent.create({
-        data: {
-          callId,
-          eventType: 'TRANSFER_REQUESTED',
-          payload: JSON.stringify({
-            targetNumber: effectiveTarget,
-            reason: reason || 'Caller requested human assistance',
-            callerNumber: callerNumber || 'Unknown',
-            timestamp: new Date().toISOString(),
-          }),
-        },
-      });
-    } catch (e) {
-      console.warn('[SIP Service] Notice: Could not record TRANSFER_REQUESTED event:', e);
-    }
+  if (process.env.SIP_SIMULATION_MODE === 'true') {
+    return finish('SKIPPED', 'SIP_SIMULATION_MODE', unavailableMessage);
+  }
+  if (!livekitKey || !livekitSecret || !livekitUrl) {
+    return finish('SKIPPED', 'LIVEKIT_NOT_CONFIGURED', unavailableMessage);
+  }
+  if (!roomName || !participantIdentity) {
+    return finish('SKIPPED', 'NO_SIP_PARTICIPANT', unavailableMessage);
   }
 
-  if (!isSimulationMode && livekitKey && livekitSecret && livekitUrl && roomName && participantIdentity) {
-    try {
-      const httpHost = livekitUrl.replace(/^wss:\/\//, 'https://').replace(/^ws:\/\//, 'http://');
-      const sipClient = new SipClient(httpHost, livekitKey, livekitSecret);
-      const sipTransferUri = effectiveTarget.startsWith('sip:')
-        ? effectiveTarget
-        : `sip:${effectiveTarget}@${process.env.LIVEKIT_SIP_URI || 'sip.livekit.cloud'}`;
+  const httpHost = livekitUrl.replace(/^wss:\/\//, 'https://').replace(/^ws:\/\//, 'http://');
+  const sipTransferUri = effectiveTarget.startsWith('sip:')
+    ? effectiveTarget
+    : `sip:${effectiveTarget}@${process.env.LIVEKIT_SIP_URI || 'sip.livekit.cloud'}`;
 
-      await sipClient.transferSipParticipant(roomName, participantIdentity, sipTransferUri, {
-        playDialtone: true,
-        ringingTimeout: 30,
-      });
-      transferMode = 'SIP_REFER';
-      transferSuccess = true;
-      console.log(`[SIP Service] Executed SIP REFER transfer for participant ${participantIdentity} to ${sipTransferUri}`);
-    } catch (sipErr: any) {
-      console.warn(`[SIP Service] LiveKit SIP transfer attempted but provider not active: ${sipErr.message}. Falling back to safe transfer boundary.`);
-      transferMode = 'SIMULATED_BOUNDARY';
-      transferSuccess = true;
-    }
-  } else {
-    transferMode = 'SIMULATED_BOUNDARY';
-    transferSuccess = true;
+  try {
+    const sipClient = sipTransferDeps.createSipClient(httpHost, livekitKey, livekitSecret);
+    await sipClient.transferSipParticipant(roomName, participantIdentity, sipTransferUri, {
+      playDialtone: true,
+      ringingTimeout: 30,
+    });
+  } catch (sipErr: any) {
+    console.warn(`[SIP Service] SIP REFER to ${sipTransferUri} failed: ${sipErr?.message}`);
+    return finish('FAILED', sipErr?.message || 'SIP REFER failed', unavailableMessage);
   }
 
-  // Update Call record & emit event
+  // REFER accepted: only now is the call marked as transferred.
   if (callId) {
     try {
-      if (transferSuccess) {
-        await db.call.update({
-          where: { id: callId },
-          data: {
-            status: 'TRANSFERRED',
-            transferredTo: effectiveTarget,
-            outcome: 'TRANSFERRED',
-          },
-        });
-
-        await db.callEvent.create({
-          data: {
-            callId,
-            eventType: 'TRANSFERRED',
-            payload: JSON.stringify({
-              transferTarget: effectiveTarget,
-              transferMode,
-              reason: reason || 'Caller requested human transfer',
-              callerNumber: callerNumber || 'Unknown',
-              status: 'TRANSFERRED',
-              timestamp: new Date().toISOString(),
-            }),
-          },
-        });
-      } else {
-        await db.callEvent.create({
-          data: {
-            callId,
-            eventType: 'TRANSFER_FAILED',
-            payload: JSON.stringify({
-              transferTarget: effectiveTarget,
-              reason: reason || 'Caller requested human transfer',
-              error: 'Telephony carrier rejected or unconfirmed transfer',
-              timestamp: new Date().toISOString(),
-            }),
-          },
-        });
-      }
+      await db.call.update({
+        where: { id: callId },
+        data: { status: 'TRANSFERRED', transferredTo: effectiveTarget, outcome: 'TRANSFERRED' },
+      });
     } catch (dbErr) {
       console.warn('[SIP Service] Notice: Could not update Call record on transfer:', dbErr);
     }
   }
+  await recordEvent('TRANSFERRED', {
+    transferTarget: effectiveTarget,
+    transferMode: 'SIP_REFER',
+    reason: reasonText,
+    callerNumber: callerNumber || 'Unknown',
+    status: 'TRANSFERRED',
+  });
 
   return {
-    transferred: transferSuccess,
+    transferred: true,
+    status: 'TRANSFERRED',
     targetNumber: effectiveTarget,
-    mode: transferMode,
+    mode: 'SIP_REFER',
     fallbackMessage,
-    reason: reason || 'Customer requested human assistance',
+    reason: reasonText,
   };
 }
 

@@ -176,12 +176,13 @@ async function runPhase4Tests() {
 
     if (
       bookedApt &&
-      bookedApt.sheetSyncStatus === 'SUCCESS' &&
-      bookedApt.sheetRowId &&
-      bookedApt.whatsappStatus === 'SENT' &&
-      bookedApt.whatsappMessageId
+      bookedApt.sheetSyncStatus === 'SKIPPED' &&
+      !bookedApt.sheetRowId &&
+      bookedApt.whatsappStatus === 'SKIPPED' &&
+      !bookedApt.whatsappMessageId &&
+      !bookedApt.googleEventId
     ) {
-      console.log('✅ TEST 5 PASSED: Post-booking automation synced to Google Sheets and dispatched WhatsApp confirmation.');
+      console.log('✅ TEST 5 PASSED: With no connected integrations, Sheets/WhatsApp/Calendar are truthfully SKIPPED with no fabricated ids.');
       passed++;
     } else {
       console.error('❌ TEST 5 FAILED: Integrations did not record expected statuses', bookedApt);

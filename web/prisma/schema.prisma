@@ -248,14 +248,14 @@ model AgentVersion {
   closingMessage      String?
   personality         String?   @default("professional, empathetic, concise")
   tone                String?   @default("warm")
-  voiceProvider       String    @default("piper") // Cartesia, ElevenLabs, Deepgram, OpenAI
-  voiceId             String    @default("en_US-lessac-medium")
-  voiceLanguage       String    @default("en-US")
+  voiceProvider       String    @default("sarvam") // sarvam (Bulbul v3); piper is dev-only
+  voiceId             String    @default("shreya") // Bulbul v3 speaker
+  voiceLanguage       String    @default("en-IN")
   voiceSpeed          Float     @default(1.0)
-  aiModel             String    @default("gemini-2.5-flash") // gpt-4o, gpt-4o-mini, claude-3-5-haiku
+  aiModel             String    @default("gemini-3.5-flash-lite") // complex tool turns are routed to gemini-3.8-flash by the worker
   llmProvider         String?   @default("gemini")
   llmBaseUrl          String?
-  sttProvider         String?   @default("faster-whisper")
+  sttProvider         String?   @default("sarvam")
   temperature         Float     @default(0.7)
   maxTokens           Int       @default(500)
   silenceTimeoutMs    Int       @default(2000)
@@ -495,7 +495,7 @@ model KnowledgeChunk {
 model Integration {
   id                   String    @id @default(cuid())
   tenantId             String
-  provider             String    // GOOGLE_CALENDAR, MS_CALENDAR, HUBSPOT, SALESFORCE, WEBHOOK, TWILIO
+  provider             String    // GOOGLE_CALENDAR, GOOGLE_SHEETS, WHATSAPP, MS_CALENDAR, HUBSPOT, SALESFORCE, WEBHOOK, TWILIO, BYOK_*
   name                 String
   status               String    @default("CONNECTED") // CONNECTED, DISCONNECTED, ERROR, SYNCING
   credentialsEncrypted String?

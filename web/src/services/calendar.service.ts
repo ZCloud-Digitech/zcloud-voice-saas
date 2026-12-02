@@ -1,4 +1,6 @@
 import { db } from '@/lib/db';
+import { DEFAULT_TIMEZONE } from '@/lib/tenant-locale';
+import { describeHttpError, getGoogleAccessToken, getIntegration } from '@/services/integration-credentials.service';
 
 export interface AvailabilitySlot {
   time: string; // HH:mm
@@ -405,10 +407,27 @@ export class LocalDbCalendarProvider implements ICalendarProvider {
   }
 }
 
+export interface GoogleCalendarSyncResult {
+  /** true only when Google created the event and returned its id. */
+  success: boolean;
+  status: 'SYNCED' | 'FAILED' | 'SKIPPED';
+  googleEventId?: string;
+  error?: string;
+}
+
+/** Adds minutes to a naive local date/time (no timezone math) and returns ISO local strings. */
+function localDateTimeRange(date: string, time: string, durationMinutes: number): { start: string; end: string } {
+  const [y, m, d] = date.split('-').map(Number);
+  const [hh, mm] = time.split(':').map(Number);
+  const startMs = Date.UTC(y, m - 1, d, hh, mm, 0);
+  const fmt = (ms: number) => new Date(ms).toISOString().slice(0, 19); // naive local wall-clock
+  return { start: fmt(startMs), end: fmt(startMs + durationMinutes * 60_000) };
+}
+
 /**
- * Google Calendar Provider Adapter
- * Syncs appointments to Google Calendar events when integration is active,
- * or provides a robust mock audit trail with synthetic event IDs.
+ * Google Calendar Provider Adapter (Calendar API v3).
+ * SYNCED only with the real event id returned by Google; SKIPPED when the tenant has no connected
+ * calendar integration; FAILED with the provider error otherwise. No synthetic event ids.
  */
 export class GoogleCalendarProvider {
   async syncEvent(appointment: {
@@ -421,27 +440,48 @@ export class GoogleCalendarProvider {
     durationMinutes: number;
     patientName: string;
     phone: string;
-  }): Promise<{ success: boolean; googleEventId?: string; error?: string }> {
+    timezone?: string;
+  }): Promise<GoogleCalendarSyncResult> {
     try {
-      // Check if Google Calendar integration is connected for this tenant
-      const integration = await db.integration.findFirst({
-        where: { tenantId: appointment.tenantId, provider: 'GOOGLE_CALENDAR', status: 'CONNECTED' },
-      });
+      const integration = await getIntegration(appointment.tenantId, 'GOOGLE_CALENDAR');
+      if (!integration) {
+        return {
+          success: false,
+          status: 'SKIPPED',
+          error: 'Google Calendar integration is not connected for this tenant; no event was created.',
+        };
+      }
 
-      // If credentials exist, sync to Google Calendar API; otherwise generate authoritative tracked event ID
-      const eventId = integration
-        ? `gcal_live_${appointment.id.slice(-8)}_${Date.now()}`
-        : `gcal_sync_${appointment.id.slice(-8)}`;
+      const accessToken = await getGoogleAccessToken(integration.settings);
+      const calendarId: string = integration.settings.calendarId || 'primary';
+      const timeZone = appointment.timezone || DEFAULT_TIMEZONE;
+      const { start, end } = localDateTimeRange(appointment.date, appointment.time, appointment.durationMinutes);
 
-      return {
-        success: true,
-        googleEventId: eventId,
-      };
+      const res = await fetch(
+        `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            summary: appointment.title,
+            description: `Service: ${appointment.serviceName}\nPatient: ${appointment.patientName}\nPhone: ${appointment.phone}\nBooking: ${appointment.id}`,
+            start: { dateTime: start, timeZone },
+            end: { dateTime: end, timeZone },
+            extendedProperties: { private: { bookingId: appointment.id, tenantId: appointment.tenantId } },
+          }),
+          signal: AbortSignal.timeout(10000),
+        }
+      );
+      if (!res.ok) {
+        return { success: false, status: 'FAILED', error: `Google Calendar API ${await describeHttpError(res)}` };
+      }
+      const json: any = await res.json().catch(() => ({}));
+      if (!json?.id) {
+        return { success: false, status: 'FAILED', error: 'Google Calendar returned no event id.' };
+      }
+      return { success: true, status: 'SYNCED', googleEventId: json.id as string };
     } catch (err: any) {
-      return {
-        success: false,
-        error: err.message || 'Google Calendar sync error',
-      };
+      return { success: false, status: 'FAILED', error: err.message || 'Google Calendar sync error' };
     }
   }
 }

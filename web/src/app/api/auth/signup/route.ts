@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { DEFAULT_STT_PROVIDER, DEFAULT_VOICE_ID, DEFAULT_VOICE_PROVIDER, PRIMARY_LLM_MODEL } from '@/lib/models';
 import { db } from '@/lib/db';
 import { hashPassword, signSessionToken, createSessionCookieHeader } from '@/lib/auth';
 import { recordAuditLog } from '@/services/audit.service';
@@ -79,8 +80,8 @@ export async function POST(req: NextRequest) {
     const resolvedCountry = country || 'IN';
     const resolvedLanguage = language || voiceLanguage || 'en-IN';
     const resolvedPhone = phone ? phone.trim() : '+91 80 4000 1000';
-    const resolvedVoiceProvider = voiceProvider || 'piper';
-    const resolvedVoiceId = voiceId || (resolvedVoiceProvider === 'sarvam' ? 'bulbul:v4-flash' : 'en_US-lessac-medium');
+    const resolvedVoiceProvider = voiceProvider || DEFAULT_VOICE_PROVIDER;
+    const resolvedVoiceId = voiceId || DEFAULT_VOICE_ID;
 
     // 3. Resolve Starter/Free Plan for trial
     let starterPlan = await db.plan.findFirst({
@@ -208,9 +209,9 @@ export async function POST(req: NextRequest) {
           voiceProvider: resolvedVoiceProvider,
           voiceId: resolvedVoiceId,
           voiceLanguage: resolvedLanguage,
-          aiModel: 'gemini-2.5-flash',
+          aiModel: PRIMARY_LLM_MODEL,
           llmProvider: 'gemini',
-          sttProvider: 'faster-whisper',
+          sttProvider: DEFAULT_STT_PROVIDER,
           temperature: 0.7,
           isPublished: true,
         },

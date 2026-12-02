@@ -60,10 +60,11 @@ class AgentRuntimeConfig(BaseModel):
     tone: Optional[str] = None
     temperature: float = 0.7
     max_tokens: int = Field(default=500, validation_alias="maxTokens")
-    voice_provider: str = Field(default="piper", validation_alias="voiceProvider")
-    voice_id: str = Field(default="en_US-lessac-medium", validation_alias="voiceId")
+    voice_provider: str = Field(default="sarvam", validation_alias="voiceProvider")
+    voice_id: str = Field(default="shreya", validation_alias="voiceId")
     voice_language: str = Field(default="en-IN", validation_alias="voiceLanguage")
-    ai_model: str = Field(default="gemini-2.5-flash", validation_alias="aiModel")
+    ai_model: str = Field(default="gemini-3.5-flash-lite", validation_alias="aiModel")
+    ai_model_complex: Optional[str] = Field(default=None, validation_alias="aiModelComplex")
     llm_provider: Optional[str] = Field(default=None, validation_alias="llmProvider")
     llm_base_url: Optional[str] = Field(default=None, validation_alias="llmBaseUrl")
     ai_mode: Optional[str] = Field(default=None, validation_alias="aiMode")
@@ -991,8 +992,11 @@ class RuntimeConfigClient:
         call_id: Optional[str] = None,
         reason: Optional[str] = None,
         caller_number: Optional[str] = None,
+        room_name: Optional[str] = None,
+        participant_identity: Optional[str] = None,
     ) -> dict[str, Any]:
-        """Requests human staff transfer and records escalation CallEvent."""
+        """Requests a human transfer. The control plane performs a real SIP REFER when it can and
+        reports ``transferred`` / ``transferStatus`` truthfully (TRANSFERRED, FAILED or SKIPPED)."""
         if not tenant_id or not tenant_id.strip():
             raise RuntimeClientValidationError("tenant_id must be non-empty")
         if not self.worker_api_secret:
@@ -1011,6 +1015,10 @@ class RuntimeConfigClient:
             payload["reason"] = reason.strip()
         if caller_number:
             payload["callerNumber"] = caller_number.strip()
+        if room_name:
+            payload["roomName"] = room_name
+        if participant_identity:
+            payload["participantIdentity"] = participant_identity
 
         timeout = aiohttp.ClientTimeout(total=self.timeout_seconds)
         try:

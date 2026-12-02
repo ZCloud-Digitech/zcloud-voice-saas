@@ -22,6 +22,7 @@ import {
   resolveInboundSipRoute,
   updateCallLifecycle,
   executeSipTransfer,
+  sipTransferDeps,
 } from '../services/sip.service';
 import { POST as inboundSipHandler } from '../app/api/internal/sip/inbound/route';
 import { POST as lifecycleHandler } from '../app/api/internal/sip/lifecycle/route';
@@ -510,6 +511,11 @@ async function runTests() {
     roomName: 'sip-room-test-001',
     participantIdentity: 'sip_+19876543210',
   });
+  process.env.LIVEKIT_URL = 'wss://livekit.test.invalid';
+  process.env.LIVEKIT_API_KEY = 'test-key';
+  process.env.LIVEKIT_API_SECRET = 'test-secret';
+  delete process.env.SIP_SIMULATION_MODE;
+  sipTransferDeps.createSipClient = () => ({ transferSipParticipant: async () => ({}) }) as any;
   const resTransfer = await transferHandler(reqTransfer);
   const dataTransfer = await resTransfer.json();
 

@@ -277,6 +277,8 @@ export async function POST(req: NextRequest) {
     // 6. Post-booking Integrations: Google Calendar, Google Sheets, WhatsApp
     // Handled asynchronously with graceful failure isolation (database appointment remains 100% confirmed)
     let googleEventId = bookingResult.googleEventId || null;
+    let googleCalendarStatus = googleEventId ? 'SYNCED' : 'PENDING';
+    const integrationErrors: Record<string, string> = {};
     let sheetSyncStatus = 'PENDING';
     let sheetRowId: string | null = null;
     let whatsappStatus = 'PENDING';
@@ -294,12 +296,16 @@ export async function POST(req: NextRequest) {
         durationMinutes: 30,
         patientName: trimmedName,
         phone: trimmedPhone,
+        timezone: tenant.timezone,
       });
+      googleCalendarStatus = gcalRes.status;
       if (gcalRes.success && gcalRes.googleEventId) {
         googleEventId = gcalRes.googleEventId;
       }
+      if (gcalRes.error) integrationErrors.googleCalendar = gcalRes.error;
     } catch (gcalErr) {
       console.warn('Non-blocking Google Calendar sync error:', gcalErr);
+      googleCalendarStatus = 'FAILED';
     }
 
     try {
@@ -319,6 +325,7 @@ export async function POST(req: NextRequest) {
       });
       sheetSyncStatus = sheetRes.sheetSyncStatus;
       sheetRowId = sheetRes.sheetRowId || null;
+      if (sheetRes.error) integrationErrors.googleSheets = sheetRes.error;
     } catch (sheetErr) {
       console.warn('Non-blocking Google Sheets sync error:', sheetErr);
       sheetSyncStatus = 'FAILED';
@@ -338,6 +345,7 @@ export async function POST(req: NextRequest) {
       });
       whatsappStatus = waRes.whatsappStatus;
       whatsappMessageId = waRes.whatsappMessageId || null;
+      if (waRes.error) integrationErrors.whatsapp = waRes.error;
     } catch (waErr) {
       console.warn('Non-blocking WhatsApp confirmation error:', waErr);
       whatsappStatus = 'FAILED';
@@ -360,10 +368,12 @@ export async function POST(req: NextRequest) {
       data: {
         ...bookingResult,
         googleEventId,
+        googleCalendarStatus,
         sheetSyncStatus,
         sheetRowId,
         whatsappStatus,
         whatsappMessageId,
+        integrationErrors,
       },
     });
   } catch (err: any) {

@@ -12,6 +12,7 @@ dependencies = [
     "faster-whisper>=1.2.1",
     "livekit-agents>=1.8.2",
     "livekit-plugins-google>=1.8.2",
+    "livekit-plugins-sarvam>=1.9.0",
     "livekit-plugins-silero>=1.8.0",
     "piper-tts>=1.8.0",
     "pydantic-settings>=2.0.0",

@@ -275,7 +275,12 @@ async def test_clinic_tools_work_with_sip_call_id():
     """Verify ClinicToolsManager correctly uses call_id from inbound SIP resolution for transfer."""
     mock_client = AsyncMock()
     mock_client.request_human_transfer = AsyncMock(
-        return_value={"transferNumber": "+15557778888", "fallbackMessage": "Connecting you now."}
+        return_value={
+            "transferred": True,
+            "transferStatus": "TRANSFERRED",
+            "transferNumber": "+15557778888",
+            "fallbackMessage": "Connecting you now.",
+        }
     )
 
     manager = ClinicToolsManager(
@@ -295,7 +300,76 @@ async def test_clinic_tools_work_with_sip_call_id():
         tenant_id="tenant-dental",
         call_id="call-sip-9999",
         reason="Urgent toothache",
+        room_name=None,
+        participant_identity=None,
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", ["SKIPPED", "FAILED"])
+async def test_transfer_that_did_not_happen_is_never_reported_as_a_handoff(status):
+    """SKIPPED / FAILED transfers must not claim the caller is being connected."""
+    mock_client = AsyncMock()
+    mock_client.request_human_transfer = AsyncMock(
+        return_value={
+            "transferred": False,
+            "transferStatus": status,
+            "transferNumber": "+15557778888",
+            "error": "LIVEKIT_NOT_CONFIGURED",
+            "fallbackMessage": "I am sorry, I could not connect you to our staff just now. Please call us directly.",
+        }
+    )
+    events = []
+
+    async def on_event(packet):
+        events.append(packet)
+
+    manager = ClinicToolsManager(
+        tenant_id="tenant-dental",
+        agent_id="agent-dental-1",
+        call_id="call-sip-1",
+        client=mock_client,
+        clinic_profile={"name": "Dental Clinic", "phone": "+914412345678"},
+        on_event=on_event,
+        room_name="sip-room",
+        participant_identity="sip_+919876543210",
+    )
+    result = await manager.request_human_transfer_action(reason="Urgent toothache")
+    assert "could not connect" in result
+    assert "transferring you" not in result.lower()
+    assert any(status in str(e) for e in events) and not any("Transferred to" in str(e) for e in events)
+    # Room and participant are forwarded so the control plane can perform a real REFER
+    kwargs = mock_client.request_human_transfer.call_args.kwargs
+    assert kwargs["room_name"] == "sip-room" and kwargs["participant_identity"] == "sip_+919876543210"
+
+
+@pytest.mark.asyncio
+async def test_transfer_api_error_is_reported_truthfully():
+    mock_client = AsyncMock()
+    mock_client.request_human_transfer = AsyncMock(side_effect=RuntimeError("control plane down"))
+    manager = ClinicToolsManager(
+        tenant_id="t", agent_id="a", client=mock_client, clinic_profile={"name": "Clinic"}
+    )
+    result = await manager.request_human_transfer_action(reason="help")
+    assert "could not connect" in result
+    assert "+1" not in result and "555" not in result
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("wa_status,expect_note", [("SENT", True), ("SKIPPED", False), ("FAILED", False), (None, False)])
+async def test_booking_only_mentions_whatsapp_when_it_was_really_sent(wa_status, expect_note):
+    mock_client = AsyncMock()
+    mock_client.book_appointment = AsyncMock(
+        return_value={"appointmentId": "apt1", "status": "UPCOMING", "whatsappStatus": wa_status}
+    )
+    manager = ClinicToolsManager(
+        tenant_id="t", agent_id="a", client=mock_client, clinic_profile={"name": "Clinic"}
+    )
+    result = await manager.book_appointment_action(
+        patient_name="Asha Kumar", phone="9876543210", service="Consultation", date="2030-01-15", time="10:00"
+    )
+    assert ("WhatsApp confirmation has been sent" in result) is expect_note
+    assert "dispatched" not in result
 
 
 # =========================================================================

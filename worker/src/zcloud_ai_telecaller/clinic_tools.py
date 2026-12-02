@@ -195,7 +195,12 @@ class ClinicToolsManager:
         clinic_profile: Optional[dict[str, Any]] = None,
         state_manager: Optional[ConversationStateManager] = None,
         on_event: Optional[Callable[[dict[str, Any]], Coroutine[Any, Any, None]]] = None,
+        room_name: Optional[str] = None,
+        participant_identity: Optional[str] = None,
     ) -> None:
+        # Needed for a real SIP REFER transfer
+        self.room_name = room_name
+        self.participant_identity = participant_identity
         # Strict multi-tenant derivation: tenant_id cannot be overwritten by LLM
         self.tenant_id = tenant_id
         self.agent_id = agent_id
@@ -355,10 +360,14 @@ class ClinicToolsManager:
 
             result_str = f"Confirmed UPCOMING (id={apt_id})"
             await self._emit_event(invocation, result_str)
+            # Only claim a WhatsApp confirmation when the control plane reports a real send.
+            whatsapp_note = (
+                "A WhatsApp confirmation has been sent. " if res.get("whatsappStatus") == "SENT" else ""
+            )
             return (
                 f"Your appointment has been successfully scheduled! Here are the details: "
                 f"Patient: {trimmed_name}, Date: {norm_date}, Time: {norm_time}, Service: {service}. "
-                f"A WhatsApp confirmation has been dispatched. We look forward to seeing you at {self.clinic_profile.get('name', 'the clinic')}."
+                f"{whatsapp_note}We look forward to seeing you at {self.clinic_profile.get('name', 'the clinic')}."
             )
         except RuntimeClientValidationError as val_err:
             result_str = f"Validation Error: {val_err}"
@@ -573,17 +582,32 @@ class ClinicToolsManager:
                 tenant_id=self.tenant_id,
                 call_id=self.call_id,
                 reason=reason or "Customer requested staff transfer",
+                room_name=self.room_name,
+                participant_identity=self.participant_identity,
             )
-            phone = res.get("transferNumber") or clinic_contact(self.clinic_profile)
-            fallback = res.get("fallbackMessage") or f"I am transferring you to our front desk staff at {phone}. Please hold."
-            result_str = f"Transferred to {phone}: {reason}"
-            await self._emit_event(invocation, result_str)
-            return fallback
+            transferred = bool(res.get("transferred"))
+            status = res.get("transferStatus") or ("TRANSFERRED" if transferred else "FAILED")
+            message = res.get("fallbackMessage")
+            if transferred:
+                phone = res.get("transferNumber") or clinic_contact(self.clinic_profile)
+                await self._emit_event(invocation, f"Transferred to {phone}: {reason}")
+                return message or f"I am transferring you to our front desk staff at {phone}. Please hold."
+            # Not transferred (SKIPPED / FAILED): tell the caller the truth, never claim a handoff.
+            await self._emit_event(invocation, f"Transfer {status}: {res.get('error') or 'not completed'}")
+            return message or self._transfer_unavailable_message()
         except Exception as exc:
             logger.error("Failed to request transfer: %s", exc)
-            phone = clinic_contact(self.clinic_profile)
-            await self._emit_event(invocation, f"Fallback transfer to {phone}")
-            return f"Please hold while I connect you with our clinic staff directly at {phone}."
+            await self._emit_event(invocation, f"Transfer FAILED: {exc}")
+            return self._transfer_unavailable_message()
+
+    def _transfer_unavailable_message(self) -> str:
+        contact = clinic_contact(self.clinic_profile)
+        if self.clinic_profile.get("phone"):
+            return (
+                "I am sorry, I could not connect you to our staff just now. "
+                f"Please call us directly at {contact}, or I can take a message for a callback."
+            )
+        return "I am sorry, I could not connect you to our staff just now. I can take a message so our team can call you back."
 
     async def escalate_emergency_action(self, symptoms_or_reason: str) -> str:
         """Escalates urgent medical symptoms or clinical emergency requests."""

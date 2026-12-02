@@ -74,7 +74,7 @@ class SarvamSTTProvider(BaseSTTProvider):
         self,
         *,
         api_key: Optional[str] = None,
-        model: str = "saaras:v4",
+        model: str = "saaras:v3-realtime",
         language_code: str = "ta-IN",
         is_byok: bool = False,
     ) -> None:

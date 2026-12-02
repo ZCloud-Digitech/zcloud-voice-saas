@@ -49,8 +49,8 @@ PROVIDER_CATALOG: dict[ProviderType, dict[str, dict[str, Any]]] = {
         },
         "sarvam": {
             "name": "Sarvam AI Saaras v4 (Cloud)",
-            "models": ["saaras:v4", "saaras:v2"],
-            "default_model": "saaras:v4",
+            "models": ["saaras:v3-realtime", "saaras:v4"],
+            "default_model": "saaras:v3-realtime",
             "is_local": False,
             "cost_per_minute": 0.005,
             "supports_byok": True,
@@ -67,8 +67,8 @@ PROVIDER_CATALOG: dict[ProviderType, dict[str, dict[str, Any]]] = {
         },
         "sarvam": {
             "name": "Sarvam AI Bulbul (Cloud)",
-            "models": ["bulbul:v4-flash", "bulbul:v3"],
-            "default_model": "bulbul:v4-flash",
+            "models": ["bulbul:v3", "bulbul:v4-flash"],
+            "default_model": "bulbul:v3",
             "is_local": False,
             "cost_per_minute": 0.006,
             "supports_byok": True,
@@ -85,8 +85,8 @@ PROVIDER_CATALOG: dict[ProviderType, dict[str, dict[str, Any]]] = {
     ProviderType.LLM: {
         "gemini": {
             "name": "Google Gemini (Cloud)",
-            "models": ["gemini-3.8-live", "gemini-2.5-flash", "gemini-2.5-pro", "gemini-1.5-flash"],
-            "default_model": "gemini-3.8-live",
+            "models": ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.8-live"],
+            "default_model": "gemini-3.5-flash-lite",
             "is_local": False,
             "cost_per_1k_tokens": 0.00015,
             "supports_byok": True,
@@ -128,7 +128,7 @@ class ProviderRegistry:
         if clean in ("sarvam", "saaras"):
             return SarvamSTTProvider(
                 api_key=api_key,
-                model=model or "saaras:v4",
+                model=model or "saaras:v3-realtime",
                 language_code=language or "ta-IN",
                 is_byok=is_byok,
             )
@@ -154,7 +154,7 @@ class ProviderRegistry:
         if clean == "sarvam":
             return SarvamTTSProvider(
                 api_key=eff_sarvam_key,
-                model=sarvam_model or "bulbul:v4-flash",
+                model=sarvam_model or "bulbul:v3",
                 is_byok=is_byok,
             )
         elif clean == "piper":
@@ -167,7 +167,7 @@ class ProviderRegistry:
             sarvam = (
                 SarvamTTSProvider(
                     api_key=eff_sarvam_key,
-                    model=sarvam_model or "bulbul:v4-flash",
+                    model=sarvam_model or "bulbul:v3",
                     is_byok=is_byok,
                 )
                 if eff_sarvam_key
@@ -202,7 +202,7 @@ class ProviderRegistry:
                 temperature=temperature,
             )
             fallback = GeminiLLMProvider(
-                model="gemini-2.5-flash",
+                model="gemini-3.5-flash-lite",
                 api_key=api_key,
                 temperature=temperature,
                 is_byok=is_byok,
@@ -210,7 +210,7 @@ class ProviderRegistry:
             return HybridLLMProvider(primary_ollama=primary, fallback_gemini=fallback)
         else:
             return GeminiLLMProvider(
-                model=model or "gemini-2.5-flash",
+                model=model or "gemini-3.5-flash-lite",
                 api_key=api_key,
                 temperature=temperature,
                 is_byok=is_byok,

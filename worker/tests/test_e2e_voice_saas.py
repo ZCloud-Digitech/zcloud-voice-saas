@@ -258,7 +258,8 @@ def test_e2e_provider_switching():
 
     # Cloud AI
     cloud_p = create_llm_provider(ai_mode="CLOUD_AI", api_key="test-gemini-key")
-    assert cloud_p.model == "gemini-2.5-flash"
+    assert cloud_p.fast.model == "gemini-3.5-flash-lite"
+    assert cloud_p.strong.model == "gemini-3.8-flash"
 
     # Hybrid
     hybrid_p = create_llm_provider(ai_mode="HYBRID", api_key="test-gemini-key")

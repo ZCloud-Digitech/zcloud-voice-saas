@@ -20,7 +20,9 @@
     "test:phase3": "tsx --env-file=.env src/test/phase3-clinic-suite.test.ts",
     "test:sip": "tsx --env-file=.env src/test/sip-telephony.test.ts",
     "test:locale": "tsx --env-file=.env src/test/tenant-locale.test.ts",
-    "test:parity": "tsx --env-file=.env src/test/runtime-parity.test.ts"
+    "test:parity": "tsx --env-file=.env src/test/runtime-parity.test.ts",
+    "test:models": "tsx --env-file=.env src/test/models.test.ts",
+    "test:integrations": "tsx --env-file=.env src/test/integrations-truthful.test.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.4.1",

@@ -86,7 +86,7 @@ export async function POST(req: NextRequest) {
       .filter((n): n is string => Boolean(n && typeof n === 'string' && n.trim()))
       .map(normalizePhoneNumber);
 
-    let effectiveTarget = allowedDestinations[0] || '+918040001000';
+    let effectiveTarget = allowedDestinations[0] || '';
 
     if (targetNumber && typeof targetNumber === 'string' && targetNumber.trim()) {
       const normalizedTarget = normalizePhoneNumber(targetNumber);
@@ -117,10 +117,12 @@ export async function POST(req: NextRequest) {
       callerNumber,
     });
 
-    const fallbackMessage =
-      transferRules.handoffMessage ||
-      transferResult.fallbackMessage ||
-      `I am connecting you with our clinic staff directly at ${transferResult.targetNumber}. Please stay on the line.`;
+    // Only claim a handoff when it actually happened; otherwise say what really occurred.
+    const fallbackMessage = transferResult.transferred
+      ? transferRules.handoffMessage ||
+        transferResult.fallbackMessage ||
+        `I am connecting you with our clinic staff directly at ${transferResult.targetNumber}. Please stay on the line.`
+      : transferResult.fallbackMessage;
 
     return NextResponse.json({
       success: true,
@@ -129,6 +131,8 @@ export async function POST(req: NextRequest) {
         transferNumber: transferResult.targetNumber,
         transferMode: transferResult.mode,
         transferred: transferResult.transferred,
+        transferStatus: transferResult.status,
+        error: transferResult.error,
         fallbackMessage,
         reason: reason || 'Customer requested human assistance',
       },

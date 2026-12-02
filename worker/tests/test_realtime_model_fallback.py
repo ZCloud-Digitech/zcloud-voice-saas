@@ -46,15 +46,15 @@ def test_model_selection_realtime_with_text_model_input():
 
 
 def test_model_selection_cascaded_text_model():
-    """Verify that requesting standard cascaded pipeline with 'gemini-2.5-flash' returns google.LLM."""
+    """A legacy 'gemini-2.5-flash' request is mapped to the primary Flash-Lite tier (never sent to the API)."""
     provider = create_llm_provider(
         provider="gemini",
         model="gemini-2.5-flash",
         api_key="mock-key",
         use_realtime=False,
     )
-    assert isinstance(provider, google.LLM)
-    assert provider.model == "gemini-2.5-flash"
+    assert provider.fast.model == "gemini-3.5-flash-lite"
+    assert provider.strong.model == "gemini-3.8-flash"
 
 
 def test_model_selection_live_model_with_use_realtime_false():
@@ -65,8 +65,7 @@ def test_model_selection_live_model_with_use_realtime_false():
         api_key="mock-key",
         use_realtime=False,
     )
-    assert isinstance(provider, google.LLM)
-    assert provider.model == "gemini-2.5-flash"
+    assert provider.fast.model == "gemini-3.5-flash-lite"
 
 
 def test_verified_realtime_models_coverage():
@@ -96,14 +95,14 @@ async def test_agent_session_cascaded_pipeline_components():
     """Verify that the cascaded fallback pipeline has Silero VAD, FasterWhisperSTT, google.LLM, and bilingual TTS."""
     session = create_agent_session(
         gemini_api_key="mock-key",
-        llm_model="gemini-2.5-flash",
+        llm_model="gemini-3.5-flash-lite",
         use_realtime=False,
+        speech_provider="local",
     )
     assert isinstance(session, AgentSession)
     assert session.vad is not None
     assert isinstance(session.stt, stt.StreamAdapter)
-    assert isinstance(session.llm, google.LLM)
-    assert session.llm.model == "gemini-2.5-flash"
+    assert session.llm.fast.model == "gemini-3.5-flash-lite"
     assert session.tts is not None
 
 
@@ -112,6 +111,7 @@ async def test_entrypoint_recovers_from_realtime_error_1008(monkeypatch):
     """Verify that entrypoint catches realtime model rejection (error 1008) and falls back to cascaded pipeline."""
     from zcloud_ai_telecaller import agent
 
+    monkeypatch.setenv("USE_REALTIME_AUDIO", "true")  # realtime is opt-in; default is the cascaded pipeline
     mock_room = MagicMock()
     mock_room.name = "test-recovery-room"
     mock_job = MagicMock()
@@ -159,7 +159,7 @@ async def test_entrypoint_recovers_from_realtime_error_1008(monkeypatch):
     assert len(sessions_created) == 2
     assert sessions_created[0][0] == "realtime"
     assert sessions_created[1][0] == "cascaded_fallback"
-    assert sessions_created[1][1]["llm_model"] == "gemini-2.5-flash"
+    assert sessions_created[1][1]["llm_model"] == "gemini-3.5-flash-lite"
     assert sessions_created[1][1]["use_realtime"] is False
 
     # Verify fallback session was started and greeting was spoken

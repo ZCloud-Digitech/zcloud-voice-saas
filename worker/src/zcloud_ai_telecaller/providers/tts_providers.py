@@ -93,9 +93,9 @@ class SarvamTTSProvider(SarvamTTS, BaseTTSProvider):
         self,
         *,
         api_key: Optional[str] = None,
-        model: str = "bulbul:v4-flash",
+        model: str = "bulbul:v3",
         language_code: str = "ta-IN",
-        speaker: str = "anant",
+        speaker: str = "shreya",
         sample_rate: int = 22050,
         is_byok: bool = False,
     ) -> None:

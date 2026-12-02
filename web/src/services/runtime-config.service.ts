@@ -3,6 +3,14 @@ import { decryptSecret } from '@/lib/encryption';
 import { resolveTenantBusinessRules } from '@/services/rules.service';
 import { clinicService } from '@/services/clinic.service';
 import { resolveTenantLocale } from '@/lib/tenant-locale';
+import {
+  COMPLEX_LLM_MODEL,
+  DEFAULT_STT_PROVIDER,
+  DEFAULT_VOICE_ID,
+  DEFAULT_VOICE_LANGUAGE,
+  DEFAULT_VOICE_PROVIDER,
+  normalizeAiModel,
+} from '@/lib/models';
 
 function safeJsonParse(val: string | null | undefined, fallback: any = {}) {
   if (!val) return fallback;
@@ -82,7 +90,7 @@ export async function buildRuntimeConfig(params: {
   const addressParts = [tenant.address, tenant.city, tenant.state, tenant.postalCode].filter(Boolean);
   const formattedAddress = addressParts.join(', ') || undefined;
   const emergencyInstruction = profileData?.emergencyInstruction || locale.emergencyInstruction;
-  const voiceLanguage = version.voiceLanguage || 'en-IN';
+  const voiceLanguage = version.voiceLanguage || DEFAULT_VOICE_LANGUAGE;
   const llmIsLocal = version.aiModel?.includes('qwen') || version.aiModel?.includes('ollama');
 
   return {
@@ -97,13 +105,14 @@ export async function buildRuntimeConfig(params: {
     tone: version.tone || 'warm',
     temperature: version.temperature ?? 0.7,
     maxTokens: version.maxTokens ?? 500,
-    voiceProvider: version.voiceProvider || 'piper',
-    voiceId: version.voiceId || 'en_US-lessac-medium',
+    voiceProvider: version.voiceProvider || DEFAULT_VOICE_PROVIDER,
+    voiceId: version.voiceId || DEFAULT_VOICE_ID,
     voiceLanguage,
-    aiModel: version.aiModel || 'gemini-2.5-flash',
+    aiModel: normalizeAiModel(version.aiModel),
+    aiModelComplex: COMPLEX_LLM_MODEL,
     llmProvider: version.llmProvider || (llmIsLocal ? 'ollama' : 'gemini'),
     llmBaseUrl: version.llmBaseUrl || (llmIsLocal ? 'http://127.0.0.1:11434' : undefined),
-    sttProvider: version.sttProvider || 'faster-whisper',
+    sttProvider: version.sttProvider || DEFAULT_STT_PROVIDER,
     aiMode:
       version.llmProvider === 'ollama' || version.aiModel?.includes('qwen')
         ? 'LOCAL_AI'

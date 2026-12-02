@@ -390,7 +390,115 @@ VERIFIED_GEMINI_REALTIME_MODELS = frozenset({
     "gemini-3.8-live-extended-thinking",
 })
 DEFAULT_GEMINI_REALTIME_MODEL = "gemini-3.8-live"
-DEFAULT_GEMINI_TEXT_MODEL = "gemini-2.5-flash"
+DEFAULT_GEMINI_TEXT_MODEL = "gemini-3.5-flash-lite"
+COMPLEX_GEMINI_TEXT_MODEL = "gemini-3.8-flash"
+# Retired / deprecated Gemini text models. Old tenant rows may still carry them; they are mapped to
+# the platform default instead of being sent to the API.
+LEGACY_GEMINI_TEXT_MODELS = frozenset({
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-2.5-pro",
+    "gemini-2.0-flash",
+    "gemini-1.5-flash",
+    "gemini-1.5-pro",
+})
+
+
+def resolve_text_model(model: Optional[str], default: str = DEFAULT_GEMINI_TEXT_MODEL) -> str:
+    """Maps empty or legacy model ids to the configured primary model."""
+    clean = (model or "").strip()
+    if not clean or clean in LEGACY_GEMINI_TEXT_MODELS:
+        return default
+    return clean
+
+
+# Turns that touch business tools (booking, cancelling, transfer...) get the stronger model.
+_TOOL_INTENT_RE = re.compile(
+    r"\b(book|booking|appointment|schedule|reschedule|cancel|availability|available|slot|"
+    r"transfer|human|receptionist|doctor|register|customer|confirm|change|move)\b"
+    r"|அப்பாயிண்ட்மெண்ட்|புக்|ரத்து|மாற்ற|டாக்டர்|\bpann(a|i)?(num|idalam|ungal)?\b|\bbook pann",
+    re.IGNORECASE,
+)
+
+
+def _last_item_text(chat_ctx: ChatContext) -> tuple[str, str]:
+    """Returns (type, text) of the newest chat item."""
+    items = getattr(chat_ctx, "items", None) or []
+    if not items:
+        return "", ""
+    item = items[-1]
+    item_type = str(getattr(item, "type", ""))
+    text = getattr(item, "text_content", None)
+    if callable(text):
+        text = text()
+    return item_type, str(text or "")
+
+
+def needs_complex_model(chat_ctx: ChatContext, tools: Optional[Sequence[Any]]) -> bool:
+    """True for tool-calling turns: tools are available AND the caller asked for a business action,
+    or the newest item is a tool result the model must now explain accurately."""
+    if not tools:
+        return False
+    item_type, text = _last_item_text(chat_ctx)
+    if item_type == "function_call_output":
+        return True
+    return bool(_TOOL_INTENT_RE.search(text))
+
+
+class TieredGeminiLLM(llm.LLM):
+    """Gemini Flash-Lite for ordinary turns, Gemini 3.8 Flash for complex tool-calling turns."""
+
+    def __init__(self, fast: llm.LLM, strong: llm.LLM) -> None:
+        super().__init__()
+        self._fast = fast
+        self._strong = strong
+        self._last_used: llm.LLM = fast
+        for child in (fast, strong):
+            child.on("metrics_collected", self._forward_metrics)
+
+    def _forward_metrics(self, metrics: Any) -> None:
+        self.emit("metrics_collected", metrics)
+
+    @property
+    def model(self) -> str:
+        return self._last_used.model
+
+    @property
+    def provider(self) -> str:
+        return self._last_used.provider
+
+    @property
+    def fast(self) -> llm.LLM:
+        return self._fast
+
+    @property
+    def strong(self) -> llm.LLM:
+        return self._strong
+
+    def select(self, chat_ctx: ChatContext, tools: Optional[Sequence[Any]]) -> llm.LLM:
+        return self._strong if needs_complex_model(chat_ctx, tools) else self._fast
+
+    def chat(
+        self,
+        *,
+        chat_ctx: ChatContext,
+        tools: Optional[list[Tool]] = None,
+        conn_options: APIConnectOptions = DEFAULT_API_CONNECT_OPTIONS,
+        parallel_tool_calls: Any = None,
+        tool_choice: Any = None,
+        extra_kwargs: Any = None,
+    ) -> LLMStream:
+        chosen = self.select(chat_ctx, tools)
+        self._last_used = chosen
+        logger.info("LLM tier selected: %s", chosen.model)
+        kwargs: dict[str, Any] = {"chat_ctx": chat_ctx, "tools": tools, "conn_options": conn_options}
+        if parallel_tool_calls is not None:
+            kwargs["parallel_tool_calls"] = parallel_tool_calls
+        if tool_choice is not None:
+            kwargs["tool_choice"] = tool_choice
+        if extra_kwargs is not None:
+            kwargs["extra_kwargs"] = extra_kwargs
+        return chosen.chat(**kwargs)
 
 
 def create_llm_provider(
@@ -402,12 +510,14 @@ def create_llm_provider(
     temperature: Optional[float] = None,
     ai_mode: Optional[str] = None,
     use_realtime: Optional[bool] = None,
+    complex_model: Optional[str] = None,
+    default_text_model: str = DEFAULT_GEMINI_TEXT_MODEL,
 ) -> llm.LLM | Any:
     """Factory creating the appropriate LLM provider based on runtime settings.
 
     Modes supported:
         - LOCAL_AI / ollama: Uses local Ollama instance (₹0 API cost).
-        - CLOUD_AI / gemini: Uses Google Gemini 2.5 Flash cloud intelligence.
+        - CLOUD_AI / gemini: Gemini 3.5 Flash-Lite, with Gemini 3.8 Flash for tool-calling turns.
         - HYBRID: Uses Ollama primary with automatic Gemini fallback.
     """
     clean_provider = (provider or "").strip().lower()
@@ -446,7 +556,7 @@ def create_llm_provider(
 
     # 2. Cloud AI (Gemini)
     if chosen_provider == "gemini":
-        eff_model = model or (DEFAULT_GEMINI_REALTIME_MODEL if use_realtime else DEFAULT_GEMINI_TEXT_MODEL)
+        eff_model = model or (DEFAULT_GEMINI_REALTIME_MODEL if use_realtime else default_text_model)
         eff_key = api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "dummy-key-for-initialization"
 
         if use_realtime is False:
@@ -461,7 +571,7 @@ def create_llm_provider(
                 or use_realtime is True
             )
         if is_realtime_requested:
-            # Ensure model is a verified Gemini Live model; never pass a text model like gemini-2.5-flash to bidiGenerateContent
+            # Ensure model is a verified Gemini Live model; never pass a text model to bidiGenerateContent
             if eff_model in VERIFIED_GEMINI_REALTIME_MODELS or eff_model.startswith("gemini-live") or eff_model.endswith("-live") or "native-audio" in eff_model:
                 realtime_model = eff_model
             else:
@@ -481,12 +591,21 @@ def create_llm_provider(
             )
 
         # Standard text LLM (generateContent) for cascaded STT + LLM + TTS pipeline
-        text_model = eff_model if eff_model not in VERIFIED_GEMINI_REALTIME_MODELS and not eff_model.endswith("-live") else DEFAULT_GEMINI_TEXT_MODEL
-        logger.info("Initializing CLOUD_AI LLM provider: Google Gemini (model=%s)", text_model)
-        return google.LLM(
-            model=text_model,
-            api_key=eff_key,
+        text_model = (
+            resolve_text_model(eff_model, default_text_model)
+            if eff_model not in VERIFIED_GEMINI_REALTIME_MODELS and not eff_model.endswith("-live")
+            else default_text_model
         )
+        strong_model = resolve_text_model(complex_model, COMPLEX_GEMINI_TEXT_MODEL)
+        gem_kwargs: dict[str, Any] = {"api_key": eff_key}
+        if temperature is not None:
+            gem_kwargs["temperature"] = temperature
+        fast_llm = google.LLM(model=text_model, **gem_kwargs)
+        if strong_model == text_model:
+            logger.info("Initializing CLOUD_AI LLM provider: Google Gemini (model=%s)", text_model)
+            return fast_llm
+        logger.info("Initializing CLOUD_AI tiered LLM: primary=%s, complex/tool turns=%s", text_model, strong_model)
+        return TieredGeminiLLM(fast=fast_llm, strong=google.LLM(model=strong_model, **gem_kwargs))
 
     # 3. Hybrid AI (Ollama primary with Gemini fallback)
     eff_ollama_model = model if model and not model.startswith("gemini") else "qwen3:4b"
@@ -506,7 +625,7 @@ def create_llm_provider(
         temperature=temperature,
     )
     gemini_fallback = google.LLM(
-        model="gemini-2.5-flash",
+        model=default_text_model,
         api_key=eff_key,
     )
     return HybridLLM(

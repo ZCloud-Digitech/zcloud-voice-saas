@@ -21,6 +21,7 @@ from livekit.agents import (
     AutoSubscribe,
     JobContext,
     JobProcess,
+    StopResponse,
     WorkerOptions,
     cli,
     stt,
@@ -30,7 +31,7 @@ from livekit.plugins import google, silero
 from zcloud_ai_telecaller.clinic_tools import ClinicToolsManager
 from zcloud_ai_telecaller.config import Settings, get_settings
 from zcloud_ai_telecaller.conversation_state import ConversationStateManager
-from zcloud_ai_telecaller.llm_provider import create_llm_provider
+from zcloud_ai_telecaller.llm_provider import create_llm_provider, resolve_text_model
 from zcloud_ai_telecaller.local_stt import FasterWhisperSTT
 from zcloud_ai_telecaller.local_tts import AdaptiveBilingualTTS, PiperTTS, SarvamTTS
 from zcloud_ai_telecaller.logging_config import setup_logging
@@ -41,6 +42,7 @@ from zcloud_ai_telecaller.prompt_builder import (
 from zcloud_ai_telecaller.rule_engine import BusinessRuleEngine
 from zcloud_ai_telecaller.tenant_locale import clinic_contact
 from zcloud_ai_telecaller.session import BaseCallSession, BrowserSession, SIPSession
+from zcloud_ai_telecaller.speech import SpeechConfigError, build_speech_stack
 from zcloud_ai_telecaller.runtime_client import (
     AgentRuntimeConfig,
     CallSessionAccumulator,
@@ -65,11 +67,37 @@ AGENT_INSTRUCTIONS = (
 GREETING_MESSAGE = "Hello! I am your Z Cloud AI Voice Assistant. How can I help you today?"
 
 
+class GuardedAgent(Agent):
+    """Agent that runs the turn guard (prompt-injection / emergency / medical rules, deterministic
+    answers, tool-loop reset) on EVERY completed user turn, spoken or typed, before the LLM is called.
+
+    ``turn_guard(text)`` returns True when it fully handled the turn (it has already spoken the safe
+    reply); the LLM is then skipped via ``StopResponse``.
+    """
+
+    def __init__(self, *, turn_guard: Any, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self._turn_guard = turn_guard
+
+    async def on_user_turn_completed(self, turn_ctx: Any, new_message: Any) -> None:
+        text = getattr(new_message, "text_content", None)
+        if callable(text):
+            text = text()
+        text = str(text or "").strip()
+        if not text:
+            return
+        if await self._turn_guard(text):
+            raise StopResponse()
+
+
 def create_agent(
     instructions: str = AGENT_INSTRUCTIONS,
     tools: Optional[list[Any]] = None,
+    turn_guard: Optional[Any] = None,
 ) -> Agent:
     """Creates the base AI voice agent configured with instructions and backend-controlled tools."""
+    if turn_guard is not None:
+        return GuardedAgent(turn_guard=turn_guard, instructions=instructions, tools=tools or None)
     return Agent(instructions=instructions, tools=tools or None)
 
 
@@ -93,8 +121,20 @@ def create_agent_session(
     sarvam_api_key: Optional[str] = None,
     sarvam_model: Optional[str] = None,
     route_thanglish_to_sarvam: bool = False,
+    speech_provider: Optional[str] = None,
+    voice_language: Optional[str] = None,
+    voice_id: Optional[str] = None,
+    sarvam_stt_model: str = "saaras:v3-realtime",
+    sarvam_stt_mode: Optional[str] = None,
+    sarvam_tts_speaker: str = "shreya",
+    complex_llm_model: Optional[str] = None,
+    default_text_model: str = "gemini-3.5-flash-lite",
 ) -> AgentSession:
-    """Creates and configures the AgentSession with Silero VAD, local faster-whisper STT, LLM provider, and adaptive bilingual TTS."""
+    """Creates the AgentSession: Silero VAD + speech stack + LLM.
+
+    Default (production) stack is cascaded: Sarvam realtime STT (saaras:v3-realtime) -> Gemini
+    (3.5 Flash-Lite, 3.8 Flash for tool turns) -> Sarvam Bulbul v3 streaming TTS. faster-whisper/Piper
+    are used only when ``speech_provider='local'`` (development)."""
     effective_gemini_key = (
         gemini_api_key
         or os.environ.get("GEMINI_API_KEY")
@@ -104,34 +144,6 @@ def create_agent_session(
         os.environ["GOOGLE_API_KEY"] = effective_gemini_key
 
     vad_instance = vad or silero.VAD.load()
-
-    # Local STT using faster-whisper adapted for streaming audio
-    local_whisper = FasterWhisperSTT(
-        model_size_or_path=whisper_model_size,
-        device=whisper_device,
-        compute_type=whisper_compute_type,
-        language=whisper_language,
-        initial_prompt=whisper_initial_prompt,
-    )
-    stt_stream = stt.StreamAdapter(stt=local_whisper, vad=vad_instance)
-
-    # Local TTS using Piper neural voice and optional Sarvam AI Bulbul Indic TTS
-    local_piper = PiperTTS(
-        voice_name=piper_voice,
-        model_path=piper_model_path,
-        config_path=piper_config_path,
-    )
-    effective_sarvam_key = sarvam_api_key or os.environ.get("SARVAM_API_KEY")
-    sarvam_instance = (
-        SarvamTTS(api_key=effective_sarvam_key, model=sarvam_model or "bulbul:v4-flash")
-        if effective_sarvam_key
-        else None
-    )
-    bilingual_tts = AdaptiveBilingualTTS(
-        piper_tts=local_piper,
-        sarvam_tts=sarvam_instance,
-        route_thanglish_to_sarvam=route_thanglish_to_sarvam,
-    )
 
     # Resolve LLM provider (Ollama, Gemini, or Hybrid)
     if llm is not None:
@@ -144,6 +156,8 @@ def create_agent_session(
             api_key=effective_gemini_key,
             ai_mode=ai_mode,
             use_realtime=use_realtime,
+            complex_model=complex_llm_model,
+            default_text_model=default_text_model,
         )
 
     try:
@@ -152,32 +166,82 @@ def create_agent_session(
     except ImportError:
         is_realtime_session = False
 
+    provider = (speech_provider or os.environ.get("SPEECH_PROVIDER") or "sarvam").strip().lower()
+    effective_sarvam_key = sarvam_api_key or os.environ.get("SARVAM_API_KEY")
+
+    def _local_speech() -> tuple[Any, Any]:
+        local_whisper = FasterWhisperSTT(
+            model_size_or_path=whisper_model_size,
+            device=whisper_device,
+            compute_type=whisper_compute_type,
+            language=whisper_language,
+            initial_prompt=whisper_initial_prompt,
+        )
+        local_piper = PiperTTS(
+            voice_name=piper_voice,
+            model_path=piper_model_path,
+            config_path=piper_config_path,
+        )
+        sarvam_instance = (
+            SarvamTTS(api_key=effective_sarvam_key, model=sarvam_model or "bulbul:v3")
+            if effective_sarvam_key
+            else None
+        )
+        return (
+            stt.StreamAdapter(stt=local_whisper, vad=vad_instance),
+            AdaptiveBilingualTTS(
+                piper_tts=local_piper,
+                sarvam_tts=sarvam_instance,
+                route_thanglish_to_sarvam=route_thanglish_to_sarvam,
+            ),
+        )
+
+    if provider == "sarvam":
+        try:
+            stt_stream, speech_tts = build_speech_stack(
+                provider="sarvam",
+                voice_language=voice_language,
+                voice_id=voice_id,
+                sarvam_api_key=effective_sarvam_key,
+                stt_model=sarvam_stt_model,
+                stt_mode=sarvam_stt_mode,
+                tts_model=sarvam_model or "bulbul:v3",
+                default_speaker=sarvam_tts_speaker,
+            )
+        except SpeechConfigError:
+            if not is_realtime_session:
+                raise  # cascaded calls need Sarvam; never silently degrade Tamil recognition
+            stt_stream, speech_tts = _local_speech()
+    else:
+        stt_stream, speech_tts = _local_speech()
+
     if is_realtime_session:
-        # Native Gemini Live audio-to-audio:
-        # User audio flows directly to Gemini Live over WebSocket with server-side turn detection.
-        # STT is omitted to eliminate duplicate Whisper CPU transcription and latency.
-        # TTS is provided for programmatic session.say() fallback (greetings and emergency prompts).
+        # Opt-in Gemini Live audio-to-audio (USE_REALTIME_AUDIO=true). Audio goes straight to the model,
+        # so STT-based per-turn guardrails cannot run. Documented trade-off; off by default.
+        logging.getLogger("zcloud_ai_telecaller").warning(
+            "Gemini Live realtime audio is enabled: per-turn guardrails do NOT run on spoken audio."
+        )
         return AgentSession(
             vad=vad_instance,
             llm=effective_llm,
-            tts=bilingual_tts,
+            tts=speech_tts,
             turn_handling={
                 "endpointing": {"min_delay": 0.25, "max_delay": 1.5},
                 "preemptive_generation": {"enabled": True},
             },
         )
-    else:
-        # Cascaded STT -> LLM -> TTS pipeline
-        return AgentSession(
-            vad=vad_instance,
-            stt=stt_stream,
-            llm=effective_llm,
-            tts=bilingual_tts,
-            turn_handling={
-                "endpointing": {"min_delay": 0.35, "max_delay": 2.0},
-                "preemptive_generation": {"enabled": True},
-            },
-        )
+
+    # Cascaded STT -> LLM -> TTS pipeline (guardrails run in GuardedAgent.on_user_turn_completed)
+    return AgentSession(
+        vad=vad_instance,
+        stt=stt_stream,
+        llm=effective_llm,
+        tts=speech_tts,
+        turn_handling={
+            "endpointing": {"min_delay": 0.35, "max_delay": 2.0},
+            "preemptive_generation": {"enabled": False},
+        },
+    )
 
 
 def prewarm(proc: JobProcess) -> None:
@@ -402,6 +466,8 @@ async def entrypoint(ctx: JobContext) -> None:
                     clinic_profile=runtime_config.clinic_profile or {},
                     state_manager=state_manager,
                     on_event=broadcast_data_packet,
+                    room_name=ctx.room.name,
+                    participant_identity=participant.identity,
                 )
                 function_tools = tools_manager.get_function_tools()
                 active_call_session = SIPSession(
@@ -500,6 +566,8 @@ async def entrypoint(ctx: JobContext) -> None:
                 clinic_profile=runtime_config.clinic_profile or {},
                 state_manager=state_manager,
                 on_event=broadcast_data_packet,
+                room_name=ctx.room.name,
+                participant_identity=participant.identity,
             )
             function_tools = tools_manager.get_function_tools()
             active_call_session = BrowserSession(
@@ -533,8 +601,11 @@ async def entrypoint(ctx: JobContext) -> None:
     # 5. Resolve active LLM provider and initialize voice pipeline session
     resolved_llm_provider = settings.llm_provider
     resolved_llm_model = (
-        settings.ollama_model if settings.llm_provider.lower() in ("ollama", "local") else settings.gemini_model
+        settings.ollama_model
+        if settings.llm_provider.lower() in ("ollama", "local")
+        else (settings.gemini_model if settings.use_realtime_audio else settings.llm_model_primary)
     )
+    resolved_complex_model = settings.llm_model_complex
     resolved_llm_base_url = settings.ollama_base_url
     resolved_ai_mode = settings.ai_mode
 
@@ -542,10 +613,13 @@ async def entrypoint(ctx: JobContext) -> None:
         if runtime_config.llm_provider:
             resolved_llm_provider = runtime_config.llm_provider
         if runtime_config.ai_model:
-            if settings.use_realtime_audio and runtime_config.ai_model == "gemini-2.5-flash":
+            if settings.use_realtime_audio:
                 resolved_llm_model = settings.gemini_model
             else:
-                resolved_llm_model = runtime_config.ai_model
+                # Retired model ids stored on old rows map to the platform primary model.
+                resolved_llm_model = resolve_text_model(runtime_config.ai_model, settings.llm_model_primary)
+        if runtime_config.ai_model_complex:
+            resolved_complex_model = runtime_config.ai_model_complex
         if runtime_config.llm_base_url:
             resolved_llm_base_url = runtime_config.llm_base_url
         if runtime_config.ai_mode:
@@ -565,29 +639,48 @@ async def entrypoint(ctx: JobContext) -> None:
     effective_sarvam_key = byok_creds.get("sarvamApiKey") or settings.sarvam_api_key
     route_thanglish = lang_settings.get("routeThanglishToSarvam", False)
 
+    session_kwargs: dict[str, Any] = dict(
+        vad=vad,
+        llm_provider=resolved_llm_provider,
+        llm_model=resolved_llm_model,
+        llm_base_url=resolved_llm_base_url,
+        ai_mode=resolved_ai_mode,
+        gemini_api_key=effective_gemini_key,
+        whisper_model_size=settings.whisper_model_size,
+        whisper_device=settings.whisper_device,
+        whisper_compute_type=settings.whisper_compute_type,
+        whisper_language=settings.whisper_language,
+        whisper_initial_prompt=settings.whisper_initial_prompt,
+        piper_voice=piper_voice,
+        piper_model_path=settings.piper_model_path,
+        piper_config_path=settings.piper_config_path,
+        sarvam_api_key=effective_sarvam_key,
+        sarvam_model=settings.sarvam_model,
+        route_thanglish_to_sarvam=route_thanglish,
+        use_realtime=settings.use_realtime_audio,
+        speech_provider=settings.speech_provider,
+        voice_language=(runtime_config.voice_language if runtime_config else None),
+        voice_id=(runtime_config.voice_id if runtime_config else None),
+        sarvam_stt_model=settings.sarvam_stt_model,
+        sarvam_stt_mode=settings.sarvam_stt_mode,
+        sarvam_tts_speaker=settings.sarvam_tts_speaker,
+        complex_llm_model=resolved_complex_model,
+        default_text_model=settings.llm_model_primary,
+    )
+
     try:
-        session = create_agent_session(
-            vad=vad,
-            llm_provider=resolved_llm_provider,
-            llm_model=resolved_llm_model,
-            llm_base_url=resolved_llm_base_url,
-            ai_mode=resolved_ai_mode,
-            gemini_api_key=effective_gemini_key,
-            whisper_model_size=settings.whisper_model_size,
-            whisper_device=settings.whisper_device,
-            whisper_compute_type=settings.whisper_compute_type,
-            whisper_language=settings.whisper_language,
-            whisper_initial_prompt=settings.whisper_initial_prompt,
-            piper_voice=piper_voice,
-            piper_model_path=settings.piper_model_path,
-            piper_config_path=settings.piper_config_path,
-            sarvam_api_key=effective_sarvam_key,
-            sarvam_model=settings.sarvam_model,
-            route_thanglish_to_sarvam=route_thanglish,
-            use_realtime=settings.use_realtime_audio,
-        )
         try:
-            agent = create_agent(instructions=instructions, tools=function_tools)
+            session = create_agent_session(**session_kwargs)
+        except SpeechConfigError as speech_err:
+            logger.error("Speech provider is not configured: %s", speech_err)
+            await reject_call(ctx, speech_err, settings, logger)
+            return
+        try:
+            agent = create_agent(
+                instructions=instructions,
+                tools=function_tools,
+                turn_guard=lambda text: guard_turn(text),
+            )
         except TypeError:
             agent = create_agent(instructions=instructions)
     except Exception as exc:
@@ -667,10 +760,27 @@ async def entrypoint(ctx: JobContext) -> None:
         })
         await session.say(message)
 
-    async def handle_llm_turn_with_circuit_breaker(user_input: str) -> None:
-        """Executes LLM reply generation with pre-turn rule evaluation and bounded retries."""
+    async def guard_turn(user_input: str) -> bool:
+        """Runs on EVERY user turn (spoken or typed) BEFORE the LLM: resets the tool-loop counter,
+        answers deterministic intents, and applies emergency (112/108), prompt-injection and
+        medical-advice rules. Returns True when the turn was fully handled (LLM must not run)."""
+        if tools_manager:
+            tools_manager.loop_limiter.reset_turn()
+
         if state_manager:
             state_manager.add_message("user", user_input)
+
+        if runtime_config:
+            fast_path = match_deterministic_clinic_query(user_input, runtime_config)
+            if fast_path:
+                resp_text, tool_name = fast_path
+                logger.info("Fast-path match for turn -> deterministic answer")
+                if accumulator:
+                    accumulator.add_transcript(speaker="AGENT", message=resp_text)
+                if state_manager:
+                    state_manager.add_message("assistant", resp_text)
+                await broadcast_speech_and_data(resp_text, tool_invocation=tool_name)
+                return True
 
         if rule_engine:
             clinic_ph = clinic_contact(runtime_config.clinic_profile if runtime_config else None)
@@ -682,10 +792,13 @@ async def entrypoint(ctx: JobContext) -> None:
                 if state_manager:
                     state_manager.add_message("assistant", pre_eval.message)
                 await broadcast_speech_and_data(pre_eval.message, tool_invocation=pre_eval.tool_name)
-                return
+                return True
+        return False
 
-        if tools_manager:
-            tools_manager.loop_limiter.reset_turn()
+    async def handle_llm_turn_with_circuit_breaker(user_input: str) -> None:
+        """Typed-message path: same guard as spoken turns, then bounded LLM retries."""
+        if await guard_turn(user_input):
+            return
 
         for attempt in range(3):
             try:
@@ -782,19 +895,6 @@ async def entrypoint(ctx: JobContext) -> None:
             if accumulator:
                 accumulator.add_transcript(speaker="CUSTOMER", message=text)
 
-            # Check deterministic fast-path first to eliminate LLM latency, cost, and hallucinations
-            if runtime_config:
-                fast_path = match_deterministic_clinic_query(text, runtime_config)
-                if fast_path:
-                    resp_text, tool_name = fast_path
-                    logger.info("Fast-path match for query '%s' -> '%s'", text, resp_text)
-                    if accumulator:
-                        accumulator.add_transcript(speaker="AGENT", message=resp_text)
-                    asyncio.create_task(
-                        broadcast_speech_and_data(resp_text, tool_invocation=tool_name)
-                    )
-                    return
-
             # Execute conversational turn via LLM with bounded retries and 429 quota protection
             asyncio.create_task(handle_llm_turn_with_circuit_breaker(text))
         except Exception as data_err:
@@ -843,28 +943,17 @@ async def entrypoint(ctx: JobContext) -> None:
         err_str = str(exc).lower()
         if "1008" in err_str or "realtime" in err_str or "policy violation" in err_str:
             logger.warning(
-                "Realtime session startup rejected (%s). Activating robust cascaded STT + Gemini 2.5 Flash + TTS fallback.",
+                "Realtime session startup rejected (%s). Activating cascaded Sarvam STT + Gemini + Sarvam TTS fallback.",
                 exc,
             )
             session = create_agent_session(
-                vad=vad,
-                llm_provider="gemini",
-                llm_model="gemini-2.5-flash",
-                llm_base_url=resolved_llm_base_url,
-                ai_mode="CLOUD_AI",
-                gemini_api_key=effective_gemini_key,
-                whisper_model_size=settings.whisper_model_size,
-                whisper_device=settings.whisper_device,
-                whisper_compute_type=settings.whisper_compute_type,
-                whisper_language=settings.whisper_language,
-                whisper_initial_prompt=settings.whisper_initial_prompt,
-                piper_voice=piper_voice,
-                piper_model_path=settings.piper_model_path,
-                piper_config_path=settings.piper_config_path,
-                sarvam_api_key=effective_sarvam_key,
-                sarvam_model=settings.sarvam_model,
-                route_thanglish_to_sarvam=route_thanglish,
-                use_realtime=False,
+                **{
+                    **session_kwargs,
+                    "llm_provider": "gemini",
+                    "llm_model": settings.llm_model_primary,
+                    "ai_mode": "CLOUD_AI",
+                    "use_realtime": False,
+                }
             )
             await session.start(agent, room=ctx.room)
         else:

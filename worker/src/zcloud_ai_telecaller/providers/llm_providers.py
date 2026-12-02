@@ -31,7 +31,7 @@ class GeminiLLMProvider(google.LLM, BaseLLMProvider):
     def __init__(
         self,
         *,
-        model: str = "gemini-2.5-flash",
+        model: str = "gemini-3.5-flash-lite",
         api_key: Optional[str] = None,
         temperature: float = 0.7,
         is_byok: bool = False,
@@ -54,7 +54,7 @@ class GeminiLLMProvider(google.LLM, BaseLLMProvider):
         return ProviderMetadata(
             provider_name="gemini",
             provider_type=ProviderType.LLM,
-            model=self._opts.model if hasattr(self, "_opts") else "gemini-2.5-flash",
+            model=self._opts.model if hasattr(self, "_opts") else "gemini-3.5-flash-lite",
             is_local=False,
             is_byok=self._is_byok,
             cost_per_1k_tokens_usd=0.00015,  # Gemini 2.5 Flash input/output blended

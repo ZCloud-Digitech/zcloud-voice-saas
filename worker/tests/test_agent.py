@@ -31,7 +31,7 @@ def test_create_agent():
 @pytest.mark.asyncio
 async def test_create_agent_session():
     """Verify that create_agent_session initializes the voice pipeline with local STT/TTS and Google Gemini LLM."""
-    session = create_agent_session(gemini_api_key="test-gemini-key")
+    session = create_agent_session(gemini_api_key="test-gemini-key", speech_provider="local")
     assert session is not None
     assert session.vad is not None
     assert session.stt is not None
@@ -44,8 +44,11 @@ async def test_create_agent_session():
     assert session.stt.capabilities.streaming is True
 
     # Verify Gemini LLM is configured
-    assert isinstance(session.llm, google.LLM)
-    assert session.llm.model == "gemini-2.5-flash"
+    from zcloud_ai_telecaller.llm_provider import TieredGeminiLLM
+
+    assert isinstance(session.llm, TieredGeminiLLM)
+    assert session.llm.fast.model == "gemini-3.5-flash-lite"
+    assert session.llm.strong.model == "gemini-3.8-flash"
 
     # Verify local TTS is PiperTTS or AdaptiveBilingualTTS
     assert isinstance(session.tts, (PiperTTS, AdaptiveBilingualTTS))
@@ -137,3 +140,33 @@ async def test_entrypoint_lifecycle(monkeypatch):
 
     # 5. Verify invoking shutdown callback produces an awaitable coroutine
     await shutdown_cb()
+
+
+@pytest.mark.asyncio
+async def test_create_agent_session_default_is_sarvam_streaming_cascade():
+    """Production default: Sarvam realtime STT -> tiered Gemini -> Sarvam Bulbul v3 streaming TTS."""
+    from livekit.plugins import sarvam
+    from zcloud_ai_telecaller.llm_provider import TieredGeminiLLM
+
+    session = create_agent_session(
+        gemini_api_key="test-gemini-key",
+        sarvam_api_key="test-sarvam-key",
+        voice_language="ta-IN",
+        voice_id="shreya",
+    )
+    assert isinstance(session.stt, sarvam.STTRealtime)
+    assert session.stt.model == "saaras:v3-realtime"
+    assert session.stt.capabilities.streaming is True
+    assert isinstance(session.tts, sarvam.TTS)
+    assert session.tts.model == "bulbul:v3"
+    assert session.tts.capabilities.streaming is True
+    assert isinstance(session.llm, TieredGeminiLLM)
+
+
+@pytest.mark.asyncio
+async def test_sarvam_session_without_key_fails_loudly_instead_of_degrading(monkeypatch):
+    from zcloud_ai_telecaller.speech import SpeechConfigError
+
+    monkeypatch.delenv("SARVAM_API_KEY", raising=False)
+    with pytest.raises(SpeechConfigError):
+        create_agent_session(gemini_api_key="test-gemini-key")

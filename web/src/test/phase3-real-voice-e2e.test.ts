@@ -16,6 +16,7 @@
  * DB VERIFICATION: Comprehensive validation of ClinicProfile, ClinicService, BusinessHours, Customer, Appointment, Call, CallTranscript, CallEvent records in dev.db
  */
 
+import { sipTransferDeps } from '../services/sip.service';
 import { NextRequest } from 'next/server';
 import { db } from '../lib/db';
 import { POST as getClinicInfo } from '../app/api/internal/clinic/info/route';
@@ -408,7 +409,16 @@ async function runRealVoiceE2ESuite() {
       tenantId: tenantAId,
       callId: 'call_test_audit_h',
       reason: 'Caller requested human staff assistance for complex inquiry',
+      roomName: 'room-real-voice-h',
+      participantIdentity: 'sip_+15554445555',
     });
+    // Real REFER path with a stubbed LiveKit SIP client (no network): the call is only marked
+    // TRANSFERRED because the (stubbed) carrier accepted the REFER.
+    process.env.LIVEKIT_URL = 'wss://livekit.test.invalid';
+    process.env.LIVEKIT_API_KEY = 'test-key';
+    process.env.LIVEKIT_API_SECRET = 'test-secret';
+    delete process.env.SIP_SIMULATION_MODE;
+    sipTransferDeps.createSipClient = () => ({ transferSipParticipant: async () => ({}) }) as any;
     const transferRes = await requestTransfer(transferReq);
     const transferBody = await transferRes.json();
     if (!transferBody.success || !transferBody.data?.fallbackMessage) {

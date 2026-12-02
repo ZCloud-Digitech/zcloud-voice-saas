@@ -242,6 +242,8 @@ async def test_cancellation_rescheduling_and_transfer():
     mock_client.reschedule_appointment = AsyncMock(return_value={"success": True})
     mock_client.request_human_transfer = AsyncMock(
         return_value={
+            "transferred": True,
+            "transferStatus": "TRANSFERRED",
             "transferNumber": "+1 (555) 888-0000",
             "fallbackMessage": "Connecting you to our clinic reception now. Please stay on the line.",
         }

@@ -1,4 +1,5 @@
 import { db } from '@/lib/db';
+import { DEFAULT_VOICE_ID, DEFAULT_VOICE_PROVIDER, PRIMARY_LLM_MODEL } from '@/lib/models';
 import { recordAuditLog } from './audit.service';
 import { checkEntitlement } from './entitlement.service';
 
@@ -83,9 +84,9 @@ export async function createAgent(
       changeSummary: 'Initial draft version',
       greeting: data.greeting || 'Hello, how can I help you today?',
       prompt: data.prompt || 'You are a professional voice agent.',
-      voiceProvider: data.voiceProvider || 'piper',
-      voiceId: data.voiceId || 'en_US-lessac-medium',
-      aiModel: 'gemini-2.5-flash',
+      voiceProvider: data.voiceProvider || DEFAULT_VOICE_PROVIDER,
+      voiceId: data.voiceId || DEFAULT_VOICE_ID,
+      aiModel: PRIMARY_LLM_MODEL,
       isPublished: true,
       publishedAt: new Date(),
       publishedBy: actor.id,

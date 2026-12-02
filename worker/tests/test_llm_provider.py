@@ -114,8 +114,11 @@ def test_create_llm_provider_local_ai():
 def test_create_llm_provider_cloud_ai():
     """Verify factory returns google.LLM for CLOUD_AI mode."""
     provider = create_llm_provider(ai_mode="CLOUD_AI", api_key="dummy-key")
-    assert isinstance(provider, google.LLM)
-    assert provider.model == "gemini-2.5-flash"
+    from zcloud_ai_telecaller.llm_provider import TieredGeminiLLM
+
+    assert isinstance(provider, TieredGeminiLLM)
+    assert provider.fast.model == "gemini-3.5-flash-lite"
+    assert provider.strong.model == "gemini-3.8-flash"
 
 
 def test_create_llm_provider_hybrid():
@@ -135,8 +138,8 @@ def test_create_llm_provider_auto_inference():
     ollama_prov = create_llm_provider(model="qwen3:4b")
     assert isinstance(ollama_prov, OllamaLLM)
 
-    gemini_prov = create_llm_provider(model="gemini-2.5-flash", api_key="dummy-key")
-    assert isinstance(gemini_prov, google.LLM)
+    gemini_prov = create_llm_provider(model="gemini-3.5-flash-lite", api_key="dummy-key")
+    assert gemini_prov.provider == "google" or hasattr(gemini_prov, "fast")
 
 
 @pytest.mark.asyncio
