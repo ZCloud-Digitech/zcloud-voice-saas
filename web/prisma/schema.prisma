@@ -294,9 +294,9 @@ model Call {
   status           String    @default("INITIATED") // INITIATED, RINGING, IN_PROGRESS, COMPLETED, FAILED, TRANSFERRED, MISSED
   durationSeconds  Int       @default(0)
   intent           String?
-  outcome          String?   // APPOINTMENT_BOOKED, RESOLVED, TRANSFERRED, DROPPED, VOICEMAIL
+  outcome          String?   // set from evidence by post-call analysis; never defaulted
   summary          String?
-  sentiment        String?   @default("NEUTRAL") // POSITIVE, NEUTRAL, NEGATIVE
+  sentiment        String?   // POSITIVE, NEUTRAL, NEGATIVE, MIXED; null until post-call analysis finds evidence
   recordingUrl     String?
   transferredTo    String?
   failureReason    String?
@@ -314,6 +314,7 @@ model Call {
   transcripts  CallTranscript[]
   events       CallEvent[]
   appointments Appointment[]
+  analysis     CallAnalysis?
 
   @@index([tenantId, createdAt])
   @@index([tenantId, status])
@@ -469,7 +470,8 @@ model KnowledgeDocument {
   @@map("knowledge_documents")
 }
 
-// Tenant-scoped RAG chunks. Every query MUST filter by tenantId.
+// Tenant-scoped RAG chunks. Every query MUST filter by tenantId AND run inside withTenant()
+// (row-level security policy on app.tenant_id, see migration 20261204000000).
 // The embedding column is written/searched with raw SQL (pgvector). Prisma cannot
 // model an HNSW index, so add it later with a raw-SQL migration once there is data:
 //   CREATE INDEX ... ON knowledge_chunks USING hnsw (embedding vector_cosine_ops);
@@ -481,6 +483,8 @@ model KnowledgeChunk {
   chunkIndex Int
   content    String
   embedding  Unsupported("vector(768)")?
+  /// Keyword half of hybrid search. Written together with the embedding (raw SQL).
+  tsv        Unsupported("tsvector")?
   createdAt  DateTime @default(now())
 
   document KnowledgeDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
@@ -640,4 +644,32 @@ model BusinessHours {
   @@unique([tenantId, dayOfWeek])
   @@index([tenantId])
   @@map("business_hours")
+}
+
+// -------------------------------------------------------------
+// POST-CALL BUSINESS INTELLIGENCE
+// -------------------------------------------------------------
+
+/// One analysis job per call. Every extracted field carries an exact transcript quote;
+/// fields without evidence stay null (never defaulted).
+model CallAnalysis {
+  id           String    @id @default(cuid())
+  tenantId     String
+  callId       String    @unique
+  status       String    @default("PENDING") // PENDING, RUNNING, COMPLETED, FAILED
+  attempts     Int       @default(0)
+  model        String?
+  leadScore    Int?      // 1-100, only with evidence
+  outcome      String?
+  sentiment    String?
+  resultJson   String?   // validated structured JSON incl. evidence quotes
+  error        String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  completedAt  DateTime?
+
+  call Call @relation(fields: [callId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status])
+  @@map("call_analyses")
 }

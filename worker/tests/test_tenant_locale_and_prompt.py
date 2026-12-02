@@ -72,7 +72,8 @@ def test_prompt_contains_live_clock_and_only_this_tenants_facts():
         )
     )
     assert "CURRENT DATE AND TIME" in prompt and "(Asia/Kolkata)" in prompt
-    assert "Clinic A" in prompt and "Dental Cleaning" in prompt and "Consultation is Rs 500." in prompt
+    assert "Clinic A" in prompt and "Dental Cleaning" in prompt and "Fees" in prompt
+    assert "Consultation is Rs 500." not in prompt  # KB content is retrieved per question, never in the prompt
     assert "112" in prompt
     assert "911" not in prompt and "555" not in prompt and "Apollo" not in prompt
 

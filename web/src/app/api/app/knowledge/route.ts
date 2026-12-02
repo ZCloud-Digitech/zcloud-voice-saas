@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { assertTenantAccess } from '@/lib/security';
 import { db } from '@/lib/db';
+import { ingestDocument } from '@/services/knowledge/knowledge.service';
 
 export async function GET() {
   try {
@@ -34,21 +35,22 @@ export async function POST(req: NextRequest) {
     assertTenantAccess(session, session.tenantId, ['OWNER', 'ADMIN', 'MANAGER']);
 
     const { title, type, content } = await req.json();
-
-    const doc = await db.knowledgeDocument.create({
-      data: {
-        tenantId: session.tenantId,
-        title,
-        type: type || 'MARKDOWN',
-        sizeBytes: (content?.length || 1024) * 2,
-        status: 'READY',
-        content,
-        chunkCount: Math.ceil((content?.length || 500) / 400),
-        lastIndexedAt: new Date(),
-      },
+    const text = typeof content === 'string' ? content.trim() : '';
+    if (!text) {
+      return NextResponse.json({ success: false, error: { code: 'BAD_REQUEST', message: 'content is required.' } }, { status: 400 });
+    }
+    const allowed = ['FAQ', 'TXT', 'MARKDOWN'];
+    const result = await ingestDocument({
+      tenantId: session.tenantId,
+      title: typeof title === 'string' ? title : 'Untitled document',
+      type: allowed.includes(type) ? type : 'TXT',
+      text,
     });
-
-    return NextResponse.json({ success: true, data: { document: doc } });
+    const doc = await db.knowledgeDocument.findUnique({ where: { id: result.documentId } });
+    return NextResponse.json(
+      { success: result.status === 'READY', data: { document: doc, ...result } },
+      { status: result.status === 'READY' ? 200 : 502 }
+    );
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: { code: err.code || 'BAD_REQUEST', message: err.message } },

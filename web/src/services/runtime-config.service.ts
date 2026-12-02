@@ -69,7 +69,7 @@ export async function buildRuntimeConfig(params: {
   const [knowledgeDocs, integrations] = await Promise.all([
     db.knowledgeDocument.findMany({
       where: { tenantId, status: 'READY' },
-      select: { title: true, content: true },
+      select: { title: true },
     }),
     db.integration.findMany({
       where: { tenantId, status: 'CONNECTED' },
@@ -142,9 +142,8 @@ export async function buildRuntimeConfig(params: {
       emergencyInstruction,
       services: servicesList,
     },
-    knowledgeBase: knowledgeDocs.map((doc) => ({
-      title: doc.title,
-      content: doc.content || '',
-    })),
+    // Titles only: content is retrieved per question (top 4 chunks, tenant-scoped hybrid search),
+    // so full documents are never shipped to the worker or stuffed into the prompt.
+    knowledgeBase: knowledgeDocs.map((doc) => ({ title: doc.title })),
   };
 }

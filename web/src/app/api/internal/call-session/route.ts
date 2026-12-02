@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { enqueueCallAnalysis, runCallAnalysis } from '@/services/call-analysis.service';
 
 /**
  * Authoritative Internal Call Session API
@@ -242,10 +243,11 @@ export async function POST(req: NextRequest) {
             callerName: callerName || existingCall.callerName,
             status: status || 'COMPLETED',
             durationSeconds: parsedDuration,
-            intent: intent || existingCall.intent || 'Voice Telecaller Session',
-            outcome: outcome || existingCall.outcome || 'RESOLVED',
+            // No invented defaults: post-call analysis fills these only from transcript evidence.
+            intent: intent || existingCall.intent || null,
+            outcome: outcome || existingCall.outcome || null,
             summary: summary || (transcripts?.length ? `Voice call completed with ${transcripts.length} transcript turns.` : 'Voice call completed.'),
-            sentiment: sentiment || 'NEUTRAL',
+            sentiment: sentiment || existingCall.sentiment || null,
             endedAt: callEnd,
           },
         });
@@ -260,10 +262,10 @@ export async function POST(req: NextRequest) {
             direction: direction || 'INBOUND',
             status: status || 'COMPLETED',
             durationSeconds: parsedDuration,
-            intent: intent || 'Voice Telecaller Session',
-            outcome: outcome || 'RESOLVED',
+            intent: intent || null,
+            outcome: outcome || null,
             summary: summary || (transcripts?.length ? `Voice call completed with ${transcripts.length} transcript turns.` : 'Voice call completed.'),
-            sentiment: sentiment || 'NEUTRAL',
+            sentiment: sentiment || null,
             livekitRoomId: roomName,
             startedAt: callStart,
             endedAt: callEnd,
@@ -326,9 +328,21 @@ export async function POST(req: NextRequest) {
       };
     });
 
+    // 9. Post-call business intelligence: queue the analysis job and start it in the background.
+    // The response does not wait for it; failures are recorded on the job and retried by
+    // POST /api/internal/call-analysis/process.
+    let analysisId: string | null = null;
+    try {
+      const job = await enqueueCallAnalysis(tenantId, transactionResult.callId);
+      analysisId = job.id;
+      void runCallAnalysis(job.id).catch((e) => console.warn('[call-analysis] background run failed:', e));
+    } catch (queueErr) {
+      console.warn('[call-analysis] could not queue analysis:', queueErr);
+    }
+
     return NextResponse.json({
       success: true,
-      data: transactionResult,
+      data: { ...transactionResult, analysisId },
     });
   } catch (err: any) {
     return NextResponse.json(

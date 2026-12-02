@@ -986,6 +986,41 @@ class RuntimeConfigClient:
         except (aiohttp.ClientError, asyncio.TimeoutError) as net_err:
             raise RuntimeClientConnectionError(f"Failed to reach create customer API: {net_err}") from net_err
 
+    async def search_knowledge(self, tenant_id: str, query: str) -> dict[str, Any]:
+        """Grounded retrieval: top 4 chunks of THIS tenant's knowledge base (hybrid vector + keyword).
+
+        Returns {"grounded": bool, "chunks": [{"id", "title", "content", "score"}]}.
+        """
+        if not tenant_id or not tenant_id.strip():
+            raise RuntimeClientValidationError("tenant_id must be non-empty")
+        if not query or not query.strip():
+            raise RuntimeClientValidationError("query must be non-empty")
+        if not self.worker_api_secret:
+            raise RuntimeClientAuthError("Worker API secret is not configured")
+
+        url = f"{self.base_url}/api/internal/knowledge/search"
+        headers = {
+            "Authorization": f"Bearer {self.worker_api_secret}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        }
+        payload = {"tenantId": tenant_id.strip(), "query": query.strip()[:500]}
+        timeout = aiohttp.ClientTimeout(total=min(self.timeout_seconds, 6.0))
+        try:
+            async with aiohttp.ClientSession(timeout=timeout) as session:
+                async with session.post(url, json=payload, headers=headers) as resp:
+                    if resp.status == 200:
+                        body = await resp.json()
+                        data = body.get("data", {}) or {}
+                        return {"grounded": bool(data.get("grounded")), "chunks": list(data.get("chunks") or [])[:4]}
+                    if resp.status == 401:
+                        raise RuntimeClientAuthError("Unauthorized knowledge search request")
+                    raise RuntimeClientConnectionError(f"Knowledge search returned status {resp.status}")
+        except (RuntimeClientError,):
+            raise
+        except (aiohttp.ClientError, asyncio.TimeoutError) as net_err:
+            raise RuntimeClientConnectionError(f"Failed to reach knowledge search API: {net_err}") from net_err
+
     async def request_human_transfer(
         self,
         tenant_id: str,

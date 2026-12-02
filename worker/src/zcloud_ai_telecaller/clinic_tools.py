@@ -19,6 +19,7 @@ from typing import Any, Callable, Coroutine, Optional
 
 from livekit.agents.llm import function_tool
 
+from zcloud_ai_telecaller.kb_grounding import KB_UNAVAILABLE, NO_GROUNDED_ANSWER, format_kb_context
 from zcloud_ai_telecaller.tenant_locale import (
     DEFAULT_DIAL_CODE,
     clinic_contact,
@@ -573,6 +574,29 @@ class ClinicToolsManager:
             await self._emit_event(invocation, f"Error: {exc}")
             return f"I have noted your name as {trimmed_name} and phone as {norm_phone}. Let's select your preferred appointment time."
 
+    async def search_knowledge_base_action(self, query: str) -> str:
+        """Grounded KB lookup for THIS tenant only (tenant_id is fixed by the server, never by the LLM)."""
+        invocation = f"search_knowledge_base(query='{(query or '')[:80]}')"
+        if not self.loop_limiter.acquire():
+            return "Tool call limit reached for this turn. Offer a callback from the clinic team instead of guessing."
+        if not query or not query.strip():
+            return NO_GROUNDED_ANSWER
+        if self.client is None:
+            await self._emit_event(invocation, "KB unavailable (no control plane client)")
+            return KB_UNAVAILABLE
+        try:
+            res = await self.client.search_knowledge(tenant_id=self.tenant_id, query=query)
+        except Exception as exc:
+            logger.error("Knowledge search failed: %s", exc)
+            await self._emit_event(invocation, f"KB search failed: {exc}")
+            return KB_UNAVAILABLE
+        chunks = res.get("chunks") or []
+        if not res.get("grounded") or not chunks:
+            await self._emit_event(invocation, "No grounded answer")
+            return NO_GROUNDED_ANSWER
+        await self._emit_event(invocation, f"{len(chunks[:4])} grounded excerpt(s)")
+        return format_kb_context(chunks, max_chunks=4)
+
     async def request_human_transfer_action(self, reason: str = "") -> str:
         """Initiates human staff transfer and creates escalation record."""
         invocation = f"request_human_transfer(reason='{reason}')"
@@ -644,6 +668,19 @@ class ClinicToolsManager:
                 Official clinic location, phone number, and overview.
             """
             return await manager.get_clinic_info_action()
+
+        @function_tool
+        async def search_knowledge_base(query: str) -> str:
+            """Search this clinic's own knowledge base (policies, prices, insurance, preparation, FAQs).
+
+            Call this BEFORE answering any question about clinic policies, fees, procedures or other facts
+            not listed in the clinic profile. Answer only from the returned excerpts. If it returns
+            NO_GROUNDED_ANSWER or KB_UNAVAILABLE, do not guess: offer a callback from the clinic team.
+
+            Args:
+                query: The caller's question, in their own words.
+            """
+            return await manager.search_knowledge_base_action(query)
 
         @function_tool
         async def get_services() -> str:
@@ -795,6 +832,7 @@ class ClinicToolsManager:
 
         return [
             get_clinic_info,
+            search_knowledge_base,
             get_services,
             get_business_hours,
             check_clinic_availability,

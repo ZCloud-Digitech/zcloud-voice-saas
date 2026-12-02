@@ -27,6 +27,34 @@ export default function KnowledgePage() {
     fetchDocs();
   }, []);
 
+  const [uploading, setUploading] = useState(false);
+  const [uploadMessage, setUploadMessage] = useState('');
+
+  const handleUploadFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    setUploadMessage('');
+    const form = new FormData();
+    form.append('file', file);
+    form.append('title', file.name);
+    try {
+      const res = await fetch('/api/app/knowledge/upload', { method: 'POST', body: form });
+      const body = await res.json();
+      setUploadMessage(
+        body.success
+          ? `Indexed ${body.data.chunkCount} chunks from ${file.name}.`
+          : `Upload failed: ${body.data?.error || body.error?.message || 'unknown error'}`
+      );
+    } catch (err: any) {
+      setUploadMessage(`Upload failed: ${err.message}`);
+    } finally {
+      setUploading(false);
+      e.target.value = '';
+      fetchDocs();
+    }
+  };
+
   const handleCreateDoc = async (e: React.FormEvent) => {
     e.preventDefault();
     await fetch('/api/app/knowledge', {
@@ -48,10 +76,28 @@ export default function KnowledgePage() {
             Attach clinic policies, insurance coverages, and product FAQs to empower AI agent retrieval.
           </p>
         </div>
-        <button type="button" onClick={() => setShowModal(true)} className="btn btn-primary">
-          <Plus size={16} /> Add Document
-        </button>
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <label className="btn btn-secondary" style={{ cursor: uploading ? 'wait' : 'pointer' }}>
+            <Upload size={16} /> {uploading ? 'Indexing...' : 'Upload PDF / DOCX / TXT'}
+            <input
+              type="file"
+              accept=".pdf,.docx,.txt,.md"
+              onChange={handleUploadFile}
+              disabled={uploading}
+              style={{ display: 'none' }}
+            />
+          </label>
+          <button type="button" onClick={() => setShowModal(true)} className="btn btn-primary">
+            <Plus size={16} /> Add FAQ / Text
+          </button>
+        </div>
       </div>
+
+      {uploadMessage && (
+        <p className="text-body" role="status" style={{ marginBottom: '12px' }}>
+          {uploadMessage}
+        </p>
+      )}
 
       <div className="table-container">
         <table className="table">

@@ -98,7 +98,8 @@ def test_clinic_prompt_builder():
     assert "+1 (555) 234-5678" in prompt
     assert "742 Evergreen Terrace" in prompt
     assert "Teeth Cleaning" in prompt
-    assert "Delta Dental" in prompt
+    assert "Insurance" in prompt  # KB title only; content is fetched per question
+    assert "Delta Dental" not in prompt
     assert "ZERO MEDICAL ADVICE" in prompt
     assert "MEDICAL EMERGENCY ESCALATION" in prompt
     assert "ZERO HALLUCINATION" in prompt
