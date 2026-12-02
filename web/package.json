@@ -1,0 +1,42 @@
+{
+  "name": "z-call-agent",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "prisma:generate": "prisma generate",
+    "prisma:push": "prisma db push",
+    "seed": "tsx prisma/seed.ts",
+    "test:isolation": "tsx --env-file=.env src/test/tenant-isolation.ts",
+    "test:runtime": "tsx --env-file=.env src/test/agent-runtime.test.ts",
+    "test:call-session": "tsx --env-file=.env src/test/call-session.test.ts",
+    "test:clinic-tools": "tsx --env-file=.env src/test/clinic-tools.test.ts",
+    "test:phase4": "tsx --env-file=.env src/test/phase4.test.ts",
+    "test:phase3": "tsx --env-file=.env src/test/phase3-clinic-suite.test.ts",
+    "test:sip": "tsx --env-file=.env src/test/sip-telephony.test.ts"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.4.1",
+    "bcryptjs": "^2.4.3",
+    "jsonwebtoken": "^9.0.2",
+    "livekit-client": "^2.22.3",
+    "livekit-server-sdk": "^2.19.0",
+    "lucide-react": "^0.475.0",
+    "next": "^15.1.7",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "^2.4.6",
+    "@types/jsonwebtoken": "^9.0.8",
+    "@types/node": "^22.13.4",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "prisma": "^6.4.1",
+    "tsx": "^4.19.3",
+    "typescript": "^5.7.3"
+  }
+}
