@@ -32,6 +32,9 @@ COPY --from=builder /app/prisma ./prisma
 COPY --from=builder /app/.next ./.next
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./package.json
+# One-shot ops scripts (db-migrate service: migrations + least-privilege role setup)
+COPY --from=builder /app/scripts ./scripts
+COPY --from=builder /app/src/lib/db-app-role.ts ./src/lib/db-app-role.ts
 
 USER nextjs
 

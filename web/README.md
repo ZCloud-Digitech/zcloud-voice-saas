@@ -280,3 +280,19 @@ npm run test:isolation
 - [x] Explore `/app/agents` and test Chloe in the **Test Workbench** with voice and tools.
 - [x] Inspect call transcripts at `/app/calls`.
 - [x] Log in as Super Admin (`admin@zcallagent.ai`) to explore `/admin` and the **11-Step Onboarding Wizard**!
+
+## Production: database role, row-level security and background jobs
+
+1. **Migrations run as the owner, the app runs as `zcloud_app_user`.**
+   ```bash
+   DATABASE_URL="$MIGRATION_DATABASE_URL" npx prisma migrate deploy
+   MIGRATION_DATABASE_URL=... APP_DB_PASSWORD=... npm run db:setup-app-role
+   DATABASE_URL="postgresql://zcloud_app_user:$APP_DB_PASSWORD@db:5432/zcloud_receptionist?schema=public" npm run db:check-role
+   ```
+   `zcloud_app_user` is NOSUPERUSER / NOBYPASSRLS, owns no tables and has data-only grants, so the
+   row-level security policy on `knowledge_chunks` cannot be bypassed. In production the server refuses
+   to start when `DATABASE_URL` is a superuser, BYPASSRLS or table-owner role. `docker-compose.production.yml`
+   does all of this in the `db-migrate` one-shot service.
+2. **Post-call analysis retries** run in-process every 5 minutes (`CALL_ANALYSIS_INTERVAL_MS`). To use an
+   external scheduler instead, set `CALL_ANALYSIS_SCHEDULER=off` and run `npm run cron:call-analysis`
+   (or call `POST /api/internal/call-analysis/process` with the worker secret from cron).

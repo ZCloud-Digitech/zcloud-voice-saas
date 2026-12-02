@@ -21,6 +21,24 @@ services:
       timeout: 5s
       retries: 5
 
+  # One-shot: apply migrations as the owner, then (re)create the least-privilege app role.
+  db-migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: zcloud-db-migrate
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - zcloud-network
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-zcloud}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be provided in production}@postgres:5432/${POSTGRES_DB:-zcloud_receptionist}
+      MIGRATION_DATABASE_URL: postgresql://${POSTGRES_USER:-zcloud}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be provided in production}@postgres:5432/${POSTGRES_DB:-zcloud_receptionist}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD must be set in production}
+    command: ["sh", "-c", "npx prisma migrate deploy && npx tsx scripts/setup-app-role.ts"]
+
   control-plane:
     build:
       context: .
@@ -30,11 +48,16 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
     networks:
       - zcloud-network
     environment:
       NODE_ENV: production
-      DATABASE_URL: postgresql://${POSTGRES_USER:-zcloud}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be provided in production}@postgres:5432/${POSTGRES_DB:-zcloud_receptionist}
+      # Least-privilege role so row-level security is enforced (the app refuses to start otherwise).
+      DATABASE_URL: postgresql://zcloud_app_user:${APP_DB_PASSWORD:?APP_DB_PASSWORD must be set in production}@postgres:5432/${POSTGRES_DB:-zcloud_receptionist}?schema=public
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?GEMINI_API_KEY must be set for embeddings and post-call analysis}
+      CALL_ANALYSIS_SCHEDULER: "on"
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set in production}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY must be set in production}
       WORKER_API_SECRET: ${WORKER_API_SECRET:?WORKER_API_SECRET must be set in production}
