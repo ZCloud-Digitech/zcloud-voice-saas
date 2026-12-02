@@ -1,4 +1,5 @@
 import { db } from '@/lib/db';
+import { runAsSystem, runAsTenant } from '@/lib/request-context';
 import { PRIMARY_LLM_MODEL } from '@/lib/models';
 import { resolveGeminiKey } from '@/services/knowledge/embeddings';
 
@@ -231,17 +232,20 @@ export async function runCallAnalysis(analysisId: string): Promise<'COMPLETED' |
 
 /** Processes queued / retryable jobs. Safe to call from a cron or after each call. */
 export async function processPendingCallAnalyses(limit = 10, tenantId?: string) {
-  const jobs = await db.callAnalysis.findMany({
-    where: {
-      status: { in: ['PENDING', 'FAILED'] },
-      attempts: { lt: MAX_ATTEMPTS },
-      ...(tenantId ? { tenantId } : {}),
-    },
-    orderBy: { createdAt: 'asc' },
-    take: limit,
-    select: { id: true },
-  });
+  // Listing spans tenants (system); each job then runs bound to its own tenant.
+  const jobs = await runAsSystem(() =>
+    db.callAnalysis.findMany({
+      where: {
+        status: { in: ['PENDING', 'FAILED'] },
+        attempts: { lt: MAX_ATTEMPTS },
+        ...(tenantId ? { tenantId } : {}),
+      },
+      orderBy: { createdAt: 'asc' },
+      take: limit,
+      select: { id: true, tenantId: true },
+    })
+  );
   const results: Record<string, string> = {};
-  for (const job of jobs) results[job.id] = await runCallAnalysis(job.id);
+  for (const job of jobs) results[job.id] = await runAsTenant(job.tenantId, () => runCallAnalysis(job.id));
   return results;
 }

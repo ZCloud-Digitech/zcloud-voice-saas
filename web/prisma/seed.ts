@@ -1,9 +1,14 @@
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 
-const prisma = new PrismaClient();
+// Seeding writes rows for several tenants: use ONE connection and switch row-level security
+// bypass on for that session (run the seed with the owner/migration role).
+const seedUrl = new URL(process.env.DATABASE_URL || '');
+seedUrl.searchParams.set('connection_limit', '1');
+const prisma = new PrismaClient({ datasourceUrl: seedUrl.toString() });
 
 async function main() {
+  await prisma.$executeRawUnsafe("SET app.rls_bypass = 'on'");
   console.log('🌱 Seeding database...');
 
   // 1. Clear existing data

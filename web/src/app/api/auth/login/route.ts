@@ -1,10 +1,11 @@
+import { withRls } from '@/lib/with-rls';
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { verifyPassword, signSessionToken, createSessionCookieHeader } from '@/lib/auth';
 import { recordAuditLog } from '@/services/audit.service';
 import { AuthSession } from '@/types';
 
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   try {
     const { email, password, loginType } = await req.json();
 
@@ -114,3 +115,5 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const POST = withRls(POSTHandler, 'system');

@@ -1,3 +1,4 @@
+import { withRls } from '@/lib/with-rls';
 import { NextRequest, NextResponse } from 'next/server';
 import { clinicService } from '@/services/clinic.service';
 import { db } from '@/lib/db';
@@ -9,7 +10,7 @@ function verifyWorkerAuth(req: NextRequest): boolean {
   return Boolean(expectedSecret && token && token === expectedSecret);
 }
 
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   try {
     if (!verifyWorkerAuth(req)) {
       return NextResponse.json(
@@ -69,6 +70,9 @@ export async function POST(req: NextRequest) {
   }
 }
 
-export async function GET(req: NextRequest) {
+async function GETHandler(req: NextRequest) {
   return POST(req);
 }
+
+export const POST = withRls(POSTHandler, 'request');
+export const GET = withRls(GETHandler, 'request');

@@ -1,9 +1,10 @@
+import { withRls } from '@/lib/with-rls';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { assertTenantAccess } from '@/lib/security';
 import { clinicService } from '@/services/clinic.service';
 
-export async function GET(req: NextRequest) {
+async function GETHandler(req: NextRequest) {
   try {
     const session = await getSession();
     if (!session?.tenantId) {
@@ -21,7 +22,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-export async function PUT(req: NextRequest) {
+async function PUTHandler(req: NextRequest) {
   try {
     const session = await getSession();
     if (!session?.tenantId) {
@@ -39,3 +40,6 @@ export async function PUT(req: NextRequest) {
     );
   }
 }
+
+export const GET = withRls(GETHandler, 'session');
+export const PUT = withRls(PUTHandler, 'session');

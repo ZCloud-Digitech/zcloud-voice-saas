@@ -1,3 +1,4 @@
+import { withRls } from '@/lib/with-rls';
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { db } from '@/lib/db';
@@ -7,7 +8,7 @@ import { db } from '@/lib/db';
  * Idempotently handles subscription checkout, renewal, and failed payment webhooks.
  * Uses timing-safe HMAC-SHA256 signature verification.
  */
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   try {
     const rawBody = await req.text();
     const signatureHeader = req.headers.get('stripe-signature') || '';
@@ -228,3 +229,4 @@ export async function POST(req: NextRequest) {
   }
 }
 
+export const POST = withRls(POSTHandler, 'system');

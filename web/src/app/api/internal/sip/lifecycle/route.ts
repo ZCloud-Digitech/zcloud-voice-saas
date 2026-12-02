@@ -1,3 +1,4 @@
+import { withRls } from '@/lib/with-rls';
 import { NextRequest, NextResponse } from 'next/server';
 import { updateCallLifecycle, CallLifecycleStatus } from '@/services/sip.service';
 
@@ -24,7 +25,7 @@ const ALLOWED_STATUSES: Set<string> = new Set([
 /**
  * M2M Internal Endpoint: Updates Call Lifecycle State with Server-Side Validation
  */
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   try {
     if (!verifyWorkerAuth(req)) {
       return NextResponse.json(
@@ -118,3 +119,5 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const POST = withRls(POSTHandler, 'call');

@@ -1,3 +1,4 @@
+import { withRls } from '@/lib/with-rls';
 ﻿import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 
@@ -7,7 +8,7 @@ export const dynamic = 'force-dynamic';
  * Public Liveness & Readiness Health Check Endpoint
  * Used by container orchestrators, load balancers, and Docker healthchecks.
  */
-export async function GET() {
+async function GETHandler() {
   const start = Date.now();
   let dbStatus = 'healthy';
   let dbLatencyMs = 0;
@@ -35,3 +36,5 @@ export async function GET() {
     { status: isHealthy ? 200 : 503 }
   );
 }
+
+export const GET = withRls(GETHandler, 'system');

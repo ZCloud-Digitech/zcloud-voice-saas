@@ -1,9 +1,10 @@
+import { withRls } from '@/lib/with-rls';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { assertPlatformAccess } from '@/lib/security';
 import { listTenants, createTenantWithWizard } from '@/services/tenant.service';
 
-export async function GET(req: NextRequest) {
+async function GETHandler(req: NextRequest) {
   try {
     const session = await getSession();
     assertPlatformAccess(session);
@@ -24,7 +25,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   try {
     const session = await getSession();
     assertPlatformAccess(session, ['SUPER_ADMIN', 'ADMIN']);
@@ -43,3 +44,6 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const GET = withRls(GETHandler, 'system');
+export const POST = withRls(POSTHandler, 'system');

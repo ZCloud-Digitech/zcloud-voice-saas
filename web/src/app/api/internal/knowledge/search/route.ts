@@ -1,3 +1,4 @@
+import { withRls } from '@/lib/with-rls';
 import { NextRequest, NextResponse } from 'next/server';
 import { timingSafeEqual } from 'crypto';
 import { db } from '@/lib/db';
@@ -16,7 +17,7 @@ function workerAuthorized(req: NextRequest): boolean {
  * Worker -> control plane grounded retrieval. Returns at most 4 chunks of the given tenant's KB.
  * The tenantId comes from the worker's server-resolved call config, never from the caller or LLM.
  */
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   if (!workerAuthorized(req)) {
     return NextResponse.json({ success: false, error: { code: 'UNAUTHORIZED', message: 'Invalid or missing worker API secret.' } }, { status: 401 });
   }
@@ -51,3 +52,5 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: false, error: { code: 'SEARCH_FAILED', message: err.message } }, { status: 502 });
   }
 }
+
+export const POST = withRls(POSTHandler, 'request');

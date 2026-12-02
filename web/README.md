@@ -290,7 +290,12 @@ npm run test:isolation
    DATABASE_URL="postgresql://zcloud_app_user:$APP_DB_PASSWORD@db:5432/zcloud_receptionist?schema=public" npm run db:check-role
    ```
    `zcloud_app_user` is NOSUPERUSER / NOBYPASSRLS, owns no tables and has data-only grants, so the
-   row-level security policy on `knowledge_chunks` cannot be bypassed. In production the server refuses
+   row-level security policies cannot be bypassed. RLS is enabled and forced on all 25 tenant tables
+   (migration `20261205000000_rls_all_tenant_tables`): a request sees only rows of the tenant it is bound
+   to (`getSession` / `assertTenantAccess` / worker `tenantId`), nothing without a tenant, and everything
+   only inside explicit `runAsSystem()` blocks (login, signup, platform admin, inbound number routing,
+   background job listing). Every route is wrapped with `withRls` (`src/lib/with-rls.ts`); the RLS-aware
+   client is `src/lib/db.ts`. Run `npm run seed` and data migrations with the owner role. In production the server refuses
    to start when `DATABASE_URL` is a superuser, BYPASSRLS or table-owner role. `docker-compose.production.yml`
    does all of this in the `db-migrate` one-shot service.
 2. **Post-call analysis retries** run in-process every 5 minutes (`CALL_ANALYSIS_INTERVAL_MS`). To use an

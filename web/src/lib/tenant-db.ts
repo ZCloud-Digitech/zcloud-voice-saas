@@ -12,7 +12,7 @@ export async function withTenant<T>(
 ): Promise<T> {
   if (!tenantId || !tenantId.trim()) throw new Error('withTenant requires a tenantId');
   return db.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
+    await tx.$executeRaw`SELECT set_config('app.tenant_id', ${tenantId}, true), set_config('app.rls_bypass', 'off', true)`;
     return fn(tx);
   });
 }

@@ -1,3 +1,4 @@
+import { withRls } from '@/lib/with-rls';
 import { NextRequest, NextResponse } from 'next/server';
 import { resolveInboundSipRoute } from '@/services/sip.service';
 
@@ -16,7 +17,7 @@ function verifyWorkerAuth(req: NextRequest): boolean {
  * - Never trusts client-side tenantId or agentId
  * - Resolves tenant and agent strictly from called phone number (DNIS)
  */
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   try {
     if (!verifyWorkerAuth(req)) {
       return NextResponse.json(
@@ -117,3 +118,5 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const POST = withRls(POSTHandler, 'none');

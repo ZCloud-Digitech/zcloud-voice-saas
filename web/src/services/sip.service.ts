@@ -1,4 +1,5 @@
 import { db } from '@/lib/db';
+import { bindTenant, runAsSystem } from '@/lib/request-context';
 import { buildRuntimeConfig } from '@/services/runtime-config.service';
 import { checkEntitlement } from './entitlement.service';
 import { clinicService } from './clinic.service';
@@ -182,22 +183,25 @@ export async function resolveInboundSipRoute(
   const normalizedCalled = valResult.normalized;
   const normalizedCaller = callerNumber ? normalizePhoneNumber(callerNumber) : 'Unknown Caller';
 
-  // 2. Authoritative lookup of PhoneNumber record
-  let phoneNumber = await db.phoneNumber.findFirst({
-    where: { number: normalizedCalled },
-    include: { tenant: true },
-  });
+  // 2. Authoritative lookup of PhoneNumber record. The dialled number decides the tenant, so this
+  // one lookup is cross-tenant (runAsSystem); everything after it is bound to that tenant.
+  let phoneNumber = await runAsSystem(() =>
+    db.phoneNumber.findFirst({
+      where: { number: normalizedCalled },
+      include: { tenant: true },
+    })
+  );
 
   if (!phoneNumber) {
     // Fallback: match by digits without leading '+'
     const digitsOnly = normalizedCalled.replace(/[^0-9]/g, '');
-    phoneNumber = await db.phoneNumber.findFirst({
+    phoneNumber = await runAsSystem(() => db.phoneNumber.findFirst({
       where: {
         // Exact match only: a substring match could route the call to another tenant's number.
         OR: [{ number: digitsOnly }, { number: `+${digitsOnly}` }],
       },
       include: { tenant: true },
-    });
+    }));
   }
 
   if (!phoneNumber) {
@@ -209,6 +213,7 @@ export async function resolveInboundSipRoute(
   }
 
   const tenant = phoneNumber.tenant;
+  if (tenant) bindTenant(tenant.id);
   if (!tenant) {
     throw new Error(`TENANT_NOT_FOUND: Tenant for phone number ${normalizedCalled} not found.`);
   }

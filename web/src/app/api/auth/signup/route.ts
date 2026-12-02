@@ -1,3 +1,4 @@
+import { withRls } from '@/lib/with-rls';
 import { NextRequest, NextResponse } from 'next/server';
 import { DEFAULT_STT_PROVIDER, DEFAULT_VOICE_ID, DEFAULT_VOICE_PROVIDER, PRIMARY_LLM_MODEL } from '@/lib/models';
 import { db } from '@/lib/db';
@@ -10,7 +11,7 @@ import { AuthSession } from '@/types';
  * Creates User, Tenant, TenantMember (OWNER), Default Subscription, Clinic Profile,
  * and an initial configured Agent so the business is immediately ready to take/test calls.
  */
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   try {
     const {
       name,
@@ -272,5 +273,4 @@ export async function POST(req: NextRequest) {
   }
 }
 
-
-
+export const POST = withRls(POSTHandler, 'system');

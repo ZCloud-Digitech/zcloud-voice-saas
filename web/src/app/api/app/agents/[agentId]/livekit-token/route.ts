@@ -1,10 +1,11 @@
+import { withRls } from '@/lib/with-rls';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { assertTenantAccess } from '@/lib/security';
 import { db } from '@/lib/db';
 import { createLiveKitSessionToken } from '@/services/livekit.service';
 
-export async function POST(
+async function POSTHandler(
   req: NextRequest,
   { params }: { params: Promise<{ agentId: string }> }
 ) {
@@ -47,3 +48,5 @@ export async function POST(
     );
   }
 }
+
+export const POST = withRls(POSTHandler, 'session');

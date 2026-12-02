@@ -1,9 +1,10 @@
+import { withRls } from '@/lib/with-rls';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { assertTenantAccess } from '@/lib/security';
 import { getAgentById, saveAgentConfigurationDraft, setAgentStatus } from '@/services/agent.service';
 
-export async function GET(
+async function GETHandler(
   req: NextRequest,
   { params }: { params: Promise<{ agentId: string }> }
 ) {
@@ -30,7 +31,7 @@ export async function GET(
   }
 }
 
-export async function PATCH(
+async function PATCHHandler(
   req: NextRequest,
   { params }: { params: Promise<{ agentId: string }> }
 ) {
@@ -67,3 +68,6 @@ export async function PATCH(
     );
   }
 }
+
+export const GET = withRls(GETHandler, 'session');
+export const PATCH = withRls(PATCHHandler, 'session');

@@ -1,3 +1,4 @@
+import './helpers/system-context';
 import { db } from '../lib/db';
 import { assertTenantAccess, assertPlatformAccess, AuthorizationError } from '../lib/security';
 import { createLiveKitSessionToken } from '../services/livekit.service';

@@ -1,10 +1,11 @@
+import { withRls } from '@/lib/with-rls';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { assertTenantAccess } from '@/lib/security';
 import { db } from '@/lib/db';
 import { ingestDocument } from '@/services/knowledge/knowledge.service';
 
-export async function GET() {
+async function GETHandler() {
   try {
     const session = await getSession();
     if (!session?.tenantId) {
@@ -26,7 +27,7 @@ export async function GET() {
   }
 }
 
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   try {
     const session = await getSession();
     if (!session?.tenantId) {
@@ -58,3 +59,6 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const GET = withRls(GETHandler, 'session');
+export const POST = withRls(POSTHandler, 'session');

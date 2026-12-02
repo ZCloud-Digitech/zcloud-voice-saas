@@ -1,3 +1,4 @@
+import './helpers/system-context';
 import { resolveTenantLocale, normalizePhoneForTenant, emergencyInstructionFor } from '@/lib/tenant-locale';
 
 function assert(cond: unknown, msg: string) {

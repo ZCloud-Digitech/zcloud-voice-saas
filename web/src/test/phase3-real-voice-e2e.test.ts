@@ -1,3 +1,4 @@
+import './helpers/system-context';
 /**
  * Phase 3 Real Voice Pipeline & Database Acceptance Suite
  * Validates the complete voice workflow and real PostgreSQL database persistence:

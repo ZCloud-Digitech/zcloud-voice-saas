@@ -1,3 +1,4 @@
+import './helpers/system-context';
 ﻿import { db } from '../lib/db';
 import { POST as signupHandler } from '../app/api/auth/signup/route';
 import { POST as integrationsPost, GET as integrationsGet } from '../app/api/app/integrations/route';

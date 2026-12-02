@@ -1,10 +1,11 @@
+import { withRls } from '@/lib/with-rls';
 import { NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { assertTenantAccess } from '@/lib/security';
 import { db } from '@/lib/db';
 import { getTenantUsageSummary } from '@/services/entitlement.service';
 
-export async function GET() {
+async function GETHandler() {
   try {
     const session = await getSession();
     if (!session?.tenantId) {
@@ -81,3 +82,5 @@ export async function GET() {
     );
   }
 }
+
+export const GET = withRls(GETHandler, 'session');

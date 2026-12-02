@@ -1,9 +1,10 @@
+import { withRls } from '@/lib/with-rls';
 import { NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { assertPlatformAccess } from '@/lib/security';
 import { getSystemHealth } from '@/services/system-health.service';
 
-export async function GET() {
+async function GETHandler() {
   try {
     const session = await getSession();
     assertPlatformAccess(session);
@@ -17,3 +18,5 @@ export async function GET() {
     );
   }
 }
+
+export const GET = withRls(GETHandler, 'system');

@@ -1,3 +1,4 @@
+import { withRls } from '@/lib/with-rls';
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { localDbCalendar, googleCalendar } from '@/services/calendar.service';
@@ -19,7 +20,7 @@ function safeJsonParse(val: string | null | undefined, fallback: any = {}) {
  * Guaranteed Race-Condition Protected via DB slotKey unique lock.
  * Dispatches to Google Calendar, Google Sheets, and WhatsApp safely without failing database booking.
  */
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   try {
     // 1. Authenticate via WORKER_API_SECRET
     const authHeader = req.headers.get('authorization') || '';
@@ -389,3 +390,5 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const POST = withRls(POSTHandler, 'request');

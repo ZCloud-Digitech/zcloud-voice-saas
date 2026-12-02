@@ -1,3 +1,4 @@
+import { withRls } from '@/lib/with-rls';
 ﻿import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 
@@ -15,7 +16,7 @@ function safeJsonParse(val: string | null | undefined, fallback: any = {}) {
  * Authenticated strictly via Authorization: Bearer <WORKER_API_SECRET>.
  * Tenant-scoped, validates dates, queries real database state, and respects clinic business hours.
  */
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   try {
     // 1. Authenticate via WORKER_API_SECRET
     const authHeader = req.headers.get('authorization') || '';
@@ -234,3 +235,5 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const POST = withRls(POSTHandler, 'request');

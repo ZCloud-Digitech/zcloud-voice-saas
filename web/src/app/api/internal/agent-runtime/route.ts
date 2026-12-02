@@ -1,3 +1,4 @@
+import { withRls } from '@/lib/with-rls';
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { buildRuntimeConfig } from '@/services/runtime-config.service';
@@ -9,7 +10,7 @@ import { checkEntitlement } from '@/services/entitlement.service';
  * Never uses browser cookies or exposes secrets.
  * Provides complete, tenant-isolated clinic profile, business hours, rules, and knowledge.
  */
-export async function GET(req: NextRequest) {
+async function GETHandler(req: NextRequest) {
   try {
     // 1. Authenticate via WORKER_API_SECRET
     const authHeader = req.headers.get('authorization') || '';
@@ -220,3 +221,5 @@ export async function GET(req: NextRequest) {
     );
   }
 }
+
+export const GET = withRls(GETHandler, 'request');

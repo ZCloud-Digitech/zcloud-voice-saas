@@ -1,3 +1,4 @@
+import { withRls } from '@/lib/with-rls';
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { enqueueCallAnalysis, runCallAnalysis } from '@/services/call-analysis.service';
@@ -10,7 +11,7 @@ import { enqueueCallAnalysis, runCallAnalysis } from '@/services/call-analysis.s
  * Atomicity: Call, CallTranscript, and UsageRecord are persisted in a single Prisma transaction.
  * Strict Versioning: Validates that agentVersionId exists, belongs to agentId, and is published.
  */
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   try {
     // 1. Authenticate via WORKER_API_SECRET
     const authHeader = req.headers.get('authorization') || '';
@@ -357,3 +358,5 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const POST = withRls(POSTHandler, 'request');

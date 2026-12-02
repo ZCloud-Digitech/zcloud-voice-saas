@@ -1,9 +1,10 @@
+import { withRls } from '@/lib/with-rls';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { assertTenantAccess } from '@/lib/security';
 import { clinicService } from '@/services/clinic.service';
 
-export async function GET(req: NextRequest) {
+async function GETHandler(req: NextRequest) {
   try {
     const session = await getSession();
     if (!session?.tenantId) {
@@ -24,7 +25,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   try {
     const session = await getSession();
     if (!session?.tenantId) {
@@ -43,7 +44,7 @@ export async function POST(req: NextRequest) {
   }
 }
 
-export async function PUT(req: NextRequest) {
+async function PUTHandler(req: NextRequest) {
   try {
     const session = await getSession();
     if (!session?.tenantId) {
@@ -67,7 +68,7 @@ export async function PUT(req: NextRequest) {
   }
 }
 
-export async function DELETE(req: NextRequest) {
+async function DELETEHandler(req: NextRequest) {
   try {
     const session = await getSession();
     if (!session?.tenantId) {
@@ -90,3 +91,8 @@ export async function DELETE(req: NextRequest) {
     );
   }
 }
+
+export const GET = withRls(GETHandler, 'session');
+export const POST = withRls(POSTHandler, 'session');
+export const PUT = withRls(PUTHandler, 'session');
+export const DELETE = withRls(DELETEHandler, 'session');

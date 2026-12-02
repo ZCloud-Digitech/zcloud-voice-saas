@@ -1,9 +1,10 @@
+import { withRls } from '@/lib/with-rls';
 import { NextResponse } from 'next/server';
 import { getSession, signSessionToken, createSessionCookieHeader } from '@/lib/auth';
 import { recordAuditLog } from '@/services/audit.service';
 import { AuthSession } from '@/types';
 
-export async function POST() {
+async function POSTHandler() {
   try {
     const currentSession = await getSession();
     if (!currentSession || !currentSession.isImpersonating) {
@@ -43,3 +44,5 @@ export async function POST() {
     );
   }
 }
+
+export const POST = withRls(POSTHandler, 'system');

@@ -1,9 +1,10 @@
+import { withRls } from '@/lib/with-rls';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { assertTenantAccess } from '@/lib/security';
 import { getCallDetails } from '@/services/call.service';
 
-export async function GET(
+async function GETHandler(
   req: NextRequest,
   { params }: { params: Promise<{ callId: string }> }
 ) {
@@ -29,3 +30,5 @@ export async function GET(
     );
   }
 }
+
+export const GET = withRls(GETHandler, 'session');

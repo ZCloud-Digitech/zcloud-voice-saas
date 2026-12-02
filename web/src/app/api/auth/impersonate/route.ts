@@ -1,3 +1,4 @@
+import { withRls } from '@/lib/with-rls';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession, signSessionToken, createSessionCookieHeader } from '@/lib/auth';
 import { assertPlatformAccess } from '@/lib/security';
@@ -5,7 +6,7 @@ import { db } from '@/lib/db';
 import { recordAuditLog } from '@/services/audit.service';
 import { AuthSession } from '@/types';
 
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   try {
     const currentSession = await getSession();
     assertPlatformAccess(currentSession, ['SUPER_ADMIN', 'ADMIN']);
@@ -68,3 +69,5 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const POST = withRls(POSTHandler, 'system');

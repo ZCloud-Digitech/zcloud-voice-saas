@@ -1,4 +1,5 @@
 import { AuthSession, PlatformRole, TenantRole } from '@/types';
+import { bindTenant } from '@/lib/request-context';
 
 export class AuthorizationError extends Error {
   code: string;
@@ -51,6 +52,7 @@ export function assertTenantAccess(
 
   // Check if this is a platform admin impersonating or operating in support mode
   if (session.isPlatformUser && (session.platformRole === 'SUPER_ADMIN' || session.platformRole === 'ADMIN')) {
+    bindTenant(targetTenantId); // row-level security scope for the rest of the request
     return session;
   }
 
@@ -84,6 +86,7 @@ export function assertTenantAccess(
     }
   }
 
+  bindTenant(targetTenantId); // row-level security scope for the rest of the request
   return session;
 }
 

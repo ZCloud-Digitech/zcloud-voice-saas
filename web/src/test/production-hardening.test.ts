@@ -1,3 +1,4 @@
+import './helpers/system-context';
 import { PrismaClient } from '@prisma/client';
 import { db } from '../lib/db';
 import { withTenant } from '../lib/tenant-db';
@@ -72,8 +73,14 @@ async function main() {
     const check = await checkConnectionRole(app);
     assert(check.ok && check.role === APP_ROLE, 'Connecting as zcloud_app_user passes the RLS safety check');
 
-    const tenant = await app.tenant.findFirst({ where: { name: 'Apex Dental Care' } });
-    assert(tenant, 'App role can read tenant tables (normal data access works)');
+    const tenantRow = await db.tenant.findFirstOrThrow({ where: { name: 'Apex Dental Care' } });
+    const hidden = await app.tenant.findFirst({ where: { id: tenantRow.id } });
+    assert(hidden === null, 'App role sees no tenant rows without a tenant context');
+    const tenant = await app.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT set_config('app.tenant_id', ${tenantRow.id}, true)`;
+      return tx.tenant.findFirst({ where: { id: tenantRow.id } });
+    });
+    assert(tenant, 'App role can read its own tenant row inside the tenant context');
 
     const doc = await db.knowledgeDocument.create({
       data: { tenantId: tenant!.id, title: 'HARDENING doc', type: 'TXT', status: 'READY', content: 'x', chunkCount: 1 },

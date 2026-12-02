@@ -1,3 +1,4 @@
+import './helpers/system-context';
 ﻿import { NextRequest } from 'next/server';
 import { db } from '../lib/db';
 import { POST as checkAvailability } from '../app/api/internal/clinic/availability/route';

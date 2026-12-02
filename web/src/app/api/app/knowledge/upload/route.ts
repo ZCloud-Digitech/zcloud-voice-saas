@@ -1,3 +1,4 @@
+import { withRls } from '@/lib/with-rls';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { assertTenantAccess } from '@/lib/security';
@@ -8,7 +9,7 @@ import { ingestDocument } from '@/services/knowledge/knowledge.service';
  * Multipart upload: PDF, DOCX, TXT/Markdown or FAQ -> parse -> semantic chunks -> embeddings ->
  * pgvector, all tagged with the session's tenantId (never a tenantId from the request).
  */
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   try {
     const session = await getSession();
     if (!session?.tenantId) {
@@ -41,3 +42,5 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const POST = withRls(POSTHandler, 'session');

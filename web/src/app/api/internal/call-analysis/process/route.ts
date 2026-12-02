@@ -1,3 +1,4 @@
+import { withRls } from '@/lib/with-rls';
 import { NextRequest, NextResponse } from 'next/server';
 import { timingSafeEqual } from 'crypto';
 import { processPendingCallAnalyses } from '@/services/call-analysis.service';
@@ -15,7 +16,7 @@ function workerAuthorized(req: NextRequest): boolean {
  * Drains queued / failed post-call analysis jobs (max 3 attempts each).
  * Call it from a scheduler (e.g. every minute) so jobs survive restarts.
  */
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   if (!workerAuthorized(req)) {
     return NextResponse.json({ success: false, error: { code: 'UNAUTHORIZED', message: 'Invalid or missing worker API secret.' } }, { status: 401 });
   }
@@ -24,3 +25,5 @@ export async function POST(req: NextRequest) {
   const results = await processPendingCallAnalyses(limit);
   return NextResponse.json({ success: true, data: { processed: Object.keys(results).length, results } });
 }
+
+export const POST = withRls(POSTHandler, 'none');

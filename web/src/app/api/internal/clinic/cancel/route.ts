@@ -1,3 +1,4 @@
+import { withRls } from '@/lib/with-rls';
 import { NextRequest, NextResponse } from 'next/server';
 import { localDbCalendar } from '@/services/calendar.service';
 
@@ -6,7 +7,7 @@ import { localDbCalendar } from '@/services/calendar.service';
  * Authenticated strictly via Authorization: Bearer <WORKER_API_SECRET>.
  * Frees the slotKey so the time slot becomes open for other callers.
  */
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   try {
     const authHeader = req.headers.get('authorization') || '';
     const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
@@ -78,3 +79,5 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const POST = withRls(POSTHandler, 'request');

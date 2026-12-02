@@ -1,3 +1,4 @@
+import { withRls } from '@/lib/with-rls';
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { normalizePhoneForTenant, resolveTenantLocale } from '@/lib/tenant-locale';
@@ -9,7 +10,7 @@ function verifyWorkerAuth(req: NextRequest): boolean {
   return Boolean(expectedSecret && token && token === expectedSecret);
 }
 
-export async function POST(req: NextRequest) {
+async function POSTHandler(req: NextRequest) {
   try {
     if (!verifyWorkerAuth(req)) {
       return NextResponse.json(
@@ -89,3 +90,5 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const POST = withRls(POSTHandler, 'request');

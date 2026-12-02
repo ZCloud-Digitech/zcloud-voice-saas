@@ -1,3 +1,4 @@
+import './helpers/system-context';
 /**
  * Phase 3 Full Clinic AI Intelligence & Business Tools Acceptance Suite
  * Validates:

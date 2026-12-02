@@ -11,7 +11,13 @@ import { PrismaClient } from '@prisma/client';
  * Migrations keep running as the owner role (MIGRATION_DATABASE_URL).
  */
 export const APP_ROLE = 'zcloud_app_user';
-export const RLS_TABLES = ['knowledge_chunks'];
+export const RLS_TABLES = [
+  'tenants', 'tenant_settings', 'tenant_members', 'invitations', 'tenant_subscriptions', 'usage_records',
+  'agents', 'agent_versions', 'calls', 'call_transcripts', 'call_events', 'customers', 'appointments',
+  'phone_numbers', 'knowledge_documents', 'knowledge_chunks', 'integrations', 'webhooks',
+  'webhook_deliveries', 'audit_logs', 'notifications', 'clinic_profiles', 'clinic_services',
+  'business_hours', 'call_analyses',
+];
 
 export async function setupAppRole(admin: PrismaClient, password: string, role = APP_ROLE): Promise<void> {
   if (!/^[a-z_][a-z0-9_]{0,62}$/.test(role)) throw new Error(`Invalid role name: ${role}`);
