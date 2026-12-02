@@ -58,7 +58,8 @@ def test_normalization_utilities():
     assert normalize_time("12:00 am") == "00:00"
 
     assert normalize_phone("+1 (555) 234-5678") == "+15552345678"
-    assert normalize_phone("5552345678") == "+15552345678"
+    assert normalize_phone("9876543210") == "+919876543210"  # tenant default dial code is +91
+    assert normalize_phone("5552345678", "+1") == "+15552345678"  # explicit tenant dial code
     assert normalize_phone("234-5678") == "2345678"
 
 
@@ -100,7 +101,7 @@ def test_clinic_prompt_builder():
     assert "Delta Dental" in prompt
     assert "ZERO MEDICAL ADVICE" in prompt
     assert "MEDICAL EMERGENCY ESCALATION" in prompt
-    assert "SAFE FALLBACK" in prompt
+    assert "ZERO HALLUCINATION" in prompt
 
 
 # ---------------------------------------------------------------------------
@@ -147,7 +148,7 @@ def test_deterministic_fast_path_matching():
     # Emergency symptoms fast-path
     match_emergency = match_deterministic_clinic_query("I have severe chest pain and can't breathe", config)
     assert match_emergency is not None
-    assert "dial 911" in match_emergency[0]
+    assert "dial 112" in match_emergency[0]
     assert match_emergency[1] == "escalate_medical_emergency"
 
     # Non-deterministic query (requires LLM)
@@ -338,7 +339,7 @@ async def test_clinic_emergency_escalation():
     res = await manager.escalate_emergency_action("Caller reports severe allergic reaction.")
     assert "CLINICAL SAFETY ALERT" in res
     assert "cannot provide medical diagnosis" in res
-    assert "dial 911" in res
+    assert "dial 112" in res
     assert "+1 (555) 234-9999" in res
 
 

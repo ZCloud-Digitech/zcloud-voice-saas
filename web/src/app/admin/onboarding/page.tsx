@@ -35,7 +35,7 @@ export default function ClientOnboardingPage() {
       email: '',
       phone: '',
       country: 'US',
-      timezone: 'America/New_York',
+      timezone: 'Asia/Kolkata',
       address: '',
       city: '',
       state: '',
@@ -61,7 +61,7 @@ export default function ClientOnboardingPage() {
       prompt: 'You are Maya, a warm, professional, and efficient voice agent.',
       voiceProvider: 'piper',
       voiceId: 'sonic-english-female',
-      language: 'en-US',
+      language: 'en-IN',
     },
     tools: {
       check_availability: true,
@@ -70,7 +70,7 @@ export default function ClientOnboardingPage() {
       cancel_appointment: true,
       transfer_call: true,
     },
-    phoneNumber: '+1 (555) 789-0123',
+    phoneNumber: '+91 98765 43210',
   });
 
   useEffect(() => {
@@ -241,7 +241,7 @@ export default function ClientOnboardingPage() {
                 <input
                   type="text"
                   className="form-control"
-                  placeholder="+1 (555) 444-2222"
+                  placeholder="+91 98765 43210"
                   value={formData.business.phone}
                   onChange={(e) => setFormData({ ...formData, business: { ...formData.business, phone: e.target.value } })}
                 />
@@ -254,6 +254,7 @@ export default function ClientOnboardingPage() {
                   value={formData.business.timezone}
                   onChange={(e) => setFormData({ ...formData, business: { ...formData.business, timezone: e.target.value } })}
                 >
+                  <option value="Asia/Kolkata">India Standard Time (Asia/Kolkata)</option>
                   <option value="America/New_York">Eastern Time (US & Canada)</option>
                   <option value="America/Chicago">Central Time (US & Canada)</option>
                   <option value="America/Denver">Mountain Time (US & Canada)</option>
@@ -305,7 +306,7 @@ export default function ClientOnboardingPage() {
                 <input
                   type="text"
                   className="form-control"
-                  placeholder="+1 (555) 777-8888"
+                  placeholder="+91 98765 43210"
                   value={formData.contact.phone}
                   onChange={(e) => setFormData({ ...formData, contact: { ...formData.contact, phone: e.target.value } })}
                 />

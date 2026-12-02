@@ -274,7 +274,7 @@ async def test_cancellation_rescheduling_and_transfer():
     # Emergency escalation (Priority 1 safety)
     emergency_res = await manager.escalate_emergency_action("Caller has severe chest pain")
     assert "CLINICAL SAFETY ALERT" in emergency_res
-    assert "911" in emergency_res
+    assert "112" in emergency_res
 
 
 # ---------------------------------------------------------------------------

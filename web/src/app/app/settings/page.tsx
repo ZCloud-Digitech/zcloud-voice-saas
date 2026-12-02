@@ -10,7 +10,7 @@ export default function TenantSettingsPage() {
   const [settings, setSettings] = useState({
     businessName: 'Apex Dental Care',
     notificationEmail: 'alerts@apexdental.com',
-    timezone: 'America/New_York',
+    timezone: 'Asia/Kolkata',
     retentionDays: 90,
     recordCalls: true,
     autoTranscribe: true,
@@ -83,6 +83,7 @@ export default function TenantSettingsPage() {
                 value={settings.timezone}
                 onChange={(e) => setSettings({ ...settings, timezone: e.target.value })}
               >
+                <option value="Asia/Kolkata">India Standard Time (Asia/Kolkata)</option>
                 <option value="America/New_York">Eastern Time (US & Canada)</option>
                 <option value="America/Chicago">Central Time (US & Canada)</option>
                 <option value="America/Denver">Mountain Time (US & Canada)</option>

@@ -255,7 +255,7 @@ export async function POST(req: NextRequest) {
             tenantId,
             agentId,
             agentVersionId: effectiveVersionId,
-            callerNumber: callerNumber || (callerIdentity ? `+1-${callerIdentity}` : '+1 (555) 019-LIVE'),
+            callerNumber: callerNumber || callerIdentity || 'Unknown',
             callerName: callerName || callerIdentity || 'LiveKit Voice Caller',
             direction: direction || 'INBOUND',
             status: status || 'COMPLETED',

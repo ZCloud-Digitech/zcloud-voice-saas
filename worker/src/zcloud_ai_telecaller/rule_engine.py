@@ -67,7 +67,7 @@ class BusinessRuleEngine:
     def evaluate_pre_turn(
         self,
         user_query: str,
-        clinic_phone: str = "+1 (555) 234-5678",
+        clinic_phone: str = "the clinic front desk",
     ) -> RuleEvaluationResult:
         """Evaluates an incoming caller query against safety, security, and policy rules BEFORE any LLM invocation."""
         q = user_query.strip().lower()
@@ -82,7 +82,7 @@ class BusinessRuleEngine:
                 handoff = self.safety_rules.get(
                     "emergencyHandoffMessage",
                     "CLINICAL SAFETY ALERT: If you are experiencing a life-threatening medical emergency, "
-                    "please hang up immediately and dial 911 (or local emergency services) or proceed to the nearest emergency room."
+                    "please hang up immediately and dial 112 (ambulance 108) or proceed to the nearest emergency room."
                 )
                 msg = f"{handoff} You can also reach our urgent triage directly at {clinic_phone}."
                 logger.warning("Priority 1 Safety Rule triggered for query: '%s'", user_query)

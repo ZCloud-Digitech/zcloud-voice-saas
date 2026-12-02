@@ -26,7 +26,7 @@ def test_rule_engine_emergency_priority():
     assert res.action == "ESCALATE"
     assert res.is_blocking is True
     assert "CLINICAL SAFETY ALERT" in res.message
-    assert "dial 911" in res.message
+    assert "dial 112" in res.message
     assert res.tool_name == "escalate_medical_emergency"
 
 

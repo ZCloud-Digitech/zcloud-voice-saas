@@ -39,12 +39,14 @@ from zcloud_ai_telecaller.prompt_builder import (
     match_deterministic_clinic_query,
 )
 from zcloud_ai_telecaller.rule_engine import BusinessRuleEngine
+from zcloud_ai_telecaller.tenant_locale import clinic_contact
 from zcloud_ai_telecaller.session import BaseCallSession, BrowserSession, SIPSession
 from zcloud_ai_telecaller.runtime_client import (
     AgentRuntimeConfig,
     CallSessionAccumulator,
     CallSessionReport,
     CallTranscriptItem,
+    RuntimeClientRejectedError,
     RuntimeConfigClient,
     extract_participant_metadata,
     extract_sip_participant_info,
@@ -185,6 +187,58 @@ def prewarm(proc: JobProcess) -> None:
     proc.userdata["vad"] = silero.VAD.load()
     logger.info("Worker process pre-warm complete")
 
+
+
+REJECT_MESSAGE_UNAVAILABLE = (
+    "Sorry, this service is not available right now. "
+    "Please contact the clinic directly. Thank you, goodbye."
+)
+REJECT_MESSAGE_TECHNICAL = (
+    "Sorry, we are unable to connect your call right now. "
+    "Please try again in a little while. Goodbye."
+)
+
+
+async def reject_call(
+    ctx: JobContext,
+    error: Optional[BaseException],
+    settings: Settings,
+    logger: logging.Logger,
+) -> None:
+    """Politely turns a call away and hangs up. Used when the tenant is suspended or over
+    quota (control plane 402/403) or no tenant configuration can be resolved. No fallback
+    agent runs, so nobody gets a free, tenant-less assistant."""
+    rejected = isinstance(error, RuntimeClientRejectedError)
+    message = REJECT_MESSAGE_UNAVAILABLE if rejected else REJECT_MESSAGE_TECHNICAL
+    logger.warning(
+        "Rejecting call in room %s (%s): %s",
+        ctx.room.name,
+        f"control plane refused with {error.status}" if rejected else "tenant configuration unavailable",
+        error,
+    )
+    session: Optional[AgentSession] = None
+    try:
+        tts_engine = PiperTTS(
+            voice_name=settings.piper_voice,
+            model_path=settings.piper_model_path,
+            config_path=settings.piper_config_path,
+        )
+        session = AgentSession(tts=tts_engine)
+        await session.start(agent=Agent(instructions="Play the notice and stop."), room=ctx.room)
+        handle = session.say(message, allow_interruptions=False, add_to_chat_ctx=False)
+        await asyncio.wait_for(handle.wait_for_playout(), timeout=20)
+    except Exception as speak_err:
+        logger.warning("Could not play rejection notice in room %s: %s", ctx.room.name, speak_err)
+    finally:
+        if session is not None:
+            try:
+                await session.aclose()
+            except Exception:
+                pass
+        try:
+            await ctx.delete_room()
+        except Exception:
+            ctx.shutdown(reason="call rejected")
 
 
 async def entrypoint(ctx: JobContext) -> None:
@@ -366,54 +420,18 @@ async def entrypoint(ctx: JobContext) -> None:
                 )
                 sip_route_resolved = True
             except Exception as exc:
-                logger.warning(
-                    "Notice: Control plane SIP route resolution failed for number %s: %s. Activating fallback assistant to prevent call disconnect.",
+                logger.error(
+                    "Control plane SIP route resolution failed for number %s: %s",
                     sip_called_number,
                     exc,
                 )
+                await reject_call(ctx, exc, settings, logger)
+                return
 
         if not sip_route_resolved:
-            # Fallback initialization: Keep inbound call alive with default agent instructions & session
-            logger.info("Initializing fallback inbound SIP voice session for participant %s in room %s", participant.identity, ctx.room.name)
-            instructions = AGENT_INSTRUCTIONS
-            greeting = GREETING_MESSAGE
-            effective_caller_num = sip_caller_number or participant.identity
-            effective_called_num = sip_called_number or ""
-
-            fallback_rc = AgentRuntimeConfig(
-                tenantId="default-clinic",
-                agentId="default-agent",
-                agentVersionId="v1",
-                name="Clinic Voice Assistant",
-                prompt=instructions,
-                greeting=greeting,
-                aiModel=settings.gemini_model,
-            )
-            runtime_config = fallback_rc
-            state_manager = ConversationStateManager(tenant_id="default-clinic", agent_id="default-agent")
-            accumulator = CallSessionAccumulator(
-                tenant_id="default-clinic",
-                agent_id="default-agent",
-                room_name=ctx.room.name,
-                caller_identity=participant.identity,
-                caller_number=effective_caller_num,
-                caller_name=getattr(participant, "name", None) or (f"Caller ({effective_caller_num})" if effective_caller_num else participant.identity),
-                recipient_number=effective_called_num,
-                direction="INBOUND",
-            )
-            active_call_session = SIPSession(
-                tenant_id="default-clinic",
-                agent_id="default-agent",
-                room_name=ctx.room.name,
-                runtime_config=fallback_rc,
-                state_manager=state_manager,
-                accumulator=accumulator,
-                called_number=effective_called_num,
-                call_id=call_id or "",
-                caller_number=effective_caller_num,
-                sip_call_id=sip_call_id,
-                provider="Plivo",
-            )
+            logger.error("Inbound SIP call in room %s has no dialed number; rejecting.", ctx.room.name)
+            await reject_call(ctx, None, settings, logger)
+            return
     elif metadata_raw:
         try:
             tenant_id, agent_id, agent_version_id = extract_participant_metadata(metadata_raw)
@@ -496,15 +514,17 @@ async def entrypoint(ctx: JobContext) -> None:
             )
         except Exception as exc:
             logger.error(
-                "Failed to fetch or apply runtime configuration from control plane: %s. Aborting session.",
+                "Failed to fetch or apply runtime configuration from control plane: %s. Rejecting session.",
                 exc,
             )
+            await reject_call(ctx, exc, settings, logger)
             return
     elif settings.is_control_plane_configured and not os.environ.get("PYTEST_CURRENT_TEST"):
         logger.error(
-            "Participant metadata missing in room %s while control plane is configured. Aborting session.",
+            "Participant metadata missing in room %s while control plane is configured. Rejecting session.",
             ctx.room.name,
         )
+        await reject_call(ctx, None, settings, logger)
         return
 
     # 4. Retrieve pre-warmed VAD if available, or load fresh
@@ -653,11 +673,7 @@ async def entrypoint(ctx: JobContext) -> None:
             state_manager.add_message("user", user_input)
 
         if rule_engine:
-            clinic_ph = (
-                runtime_config.clinic_profile.get("phone", "+1 (555) 234-5678")
-                if runtime_config and runtime_config.clinic_profile
-                else "+1 (555) 234-5678"
-            )
+            clinic_ph = clinic_contact(runtime_config.clinic_profile if runtime_config else None)
             pre_eval = rule_engine.evaluate_pre_turn(user_input, clinic_phone=clinic_ph)
             if pre_eval.is_blocking and pre_eval.message:
                 logger.info("Pre-turn rule evaluation triggered action '%s': %s", pre_eval.action, pre_eval.reason)
@@ -684,11 +700,7 @@ async def entrypoint(ctx: JobContext) -> None:
                     logger.warning(
                         "LLM quota / rate limit exceeded (429). Activating safe deterministic fallback."
                     )
-                    clinic_phone = (
-                        runtime_config.clinic_profile.get("phone")
-                        if runtime_config and runtime_config.clinic_profile
-                        else "+1 (555) 234-5678"
-                    )
+                    clinic_phone = clinic_contact(runtime_config.clinic_profile if runtime_config else None)
                     fallback_msg = (
                         f"I apologize, our automated clinic assistant is experiencing unusually high call volume. "
                         f"Please hold for our front desk, or contact our reception directly at {clinic_phone}."
@@ -795,11 +807,7 @@ async def entrypoint(ctx: JobContext) -> None:
         err_str = str(err).lower()
         if "429" in err_str or "resource_exhausted" in err_str or "quota" in err_str:
             logger.warning("Session caught 429 rate limit. Broadcasting fallback.")
-            clinic_phone = (
-                runtime_config.clinic_profile.get("phone", "+1 (555) 234-5678")
-                if runtime_config and runtime_config.clinic_profile
-                else "+1 (555) 234-5678"
-            )
+            clinic_phone = clinic_contact(runtime_config.clinic_profile if runtime_config else None)
             fallback_msg = (
                 f"I apologize, our automated clinic assistant is experiencing unusually high call volume. "
                 f"Please hold for our front desk, or contact our reception directly at {clinic_phone}."

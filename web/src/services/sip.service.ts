@@ -1,7 +1,7 @@
 import { db } from '@/lib/db';
+import { buildRuntimeConfig } from '@/services/runtime-config.service';
 import { checkEntitlement } from './entitlement.service';
 import { clinicService } from './clinic.service';
-import { resolveTenantBusinessRules } from './rules.service';
 import { SipClient } from 'livekit-server-sdk';
 
 /**
@@ -181,10 +181,8 @@ export async function resolveInboundSipRoute(
     const digitsOnly = normalizedCalled.replace(/[^0-9]/g, '');
     phoneNumber = await db.phoneNumber.findFirst({
       where: {
-        OR: [
-          { number: digitsOnly },
-          { number: { contains: digitsOnly } },
-        ],
+        // Exact match only: a substring match could route the call to another tenant's number.
+        OR: [{ number: digitsOnly }, { number: `+${digitsOnly}` }],
       },
       include: { tenant: true },
     });
@@ -255,63 +253,8 @@ export async function resolveInboundSipRoute(
     throw new Error(`VERSION_UNPUBLISHED: Agent ${agent.name} (${agent.id}) has no published version.`);
   }
 
-  // 6. Build Clean Runtime Configuration (Zero Secrets)
-  const addressParts = [tenant.address, tenant.city, tenant.state, tenant.postalCode].filter(Boolean);
-  const formattedAddress = addressParts.join(', ') || 'Main Clinic Location';
-
-  let profileData: any = null;
-  let servicesList: string[] = [];
-  let hoursSchedule: any = null;
-  try {
-    profileData = await clinicService.getClinicProfile(tenant.id);
-    const activeServices = await clinicService.listServices(tenant.id, true);
-    servicesList = activeServices.map((s) => s.name);
-    hoursSchedule = await clinicService.getBusinessHours(tenant.id);
-  } catch (e) {
-    console.warn('[SIP Service] Notice: Clinic profile lookup fallback:', e);
-  }
-
-  const runtimeConfig = {
-    tenantId: tenant.id,
-    agentId: agent.id,
-    agentVersionId: version.id,
-    name: agent.name,
-    prompt: version.prompt || version.systemInstructions || 'You are a professional clinic AI voice assistant.',
-    greeting: version.greeting || 'Hello, thank you for calling. How can I help you today?',
-    closingMessage: version.closingMessage || 'Thank you for calling our clinic. Goodbye.',
-    personality: version.personality || 'professional, empathetic, concise',
-    tone: version.tone || 'warm',
-    temperature: version.temperature ?? 0.7,
-    maxTokens: version.maxTokens ?? 500,
-    voiceProvider: version.voiceProvider || 'piper',
-    voiceId: version.voiceId || 'en_US-lessac-medium',
-    voiceLanguage: version.voiceLanguage || 'en-US',
-    aiModel: version.aiModel || 'gemini-2.5-flash',
-    llmProvider: (version as any).llmProvider || (version.aiModel?.includes('qwen') || version.aiModel?.includes('ollama') ? 'ollama' : 'gemini'),
-    llmBaseUrl: (version as any).llmBaseUrl || (version.aiModel?.includes('qwen') || version.aiModel?.includes('ollama') ? 'http://127.0.0.1:11434' : undefined),
-    sttProvider: (version as any).sttProvider || 'faster-whisper',
-    aiMode: (version as any).llmProvider === 'ollama' || version.aiModel?.includes('qwen') ? 'LOCAL_AI' : ((version as any).llmProvider === 'hybrid' ? 'HYBRID' : 'CLOUD_AI'),
-    toolsConfig: safeJsonParse(version.toolsConfigJson, {}),
-    businessRules: resolveTenantBusinessRules(tenant.id, (version as any).businessRulesJson),
-    businessHours: hoursSchedule ? { schedule: hoursSchedule } : safeJsonParse(version.businessHoursJson, {}),
-    transferRules: safeJsonParse(version.transferRulesJson, {}),
-    clinicProfile: {
-      name: profileData?.clinicName || tenant.name,
-      phone: profileData?.phone || tenant.phone || normalizedCalled,
-      email: profileData?.email || tenant.email || 'reception@clinic.example.com',
-      timezone: profileData?.timezone || tenant.timezone || 'Asia/Kolkata',
-      address: profileData?.address || formattedAddress,
-      website: profileData?.website || undefined,
-      emergencyInstruction: profileData?.emergencyInstruction || undefined,
-      services: servicesList.length > 0 ? servicesList : [
-        'Routine Consultation & Examination',
-        'Dental Cleaning & Checkup',
-        'Follow-up Appointment',
-        'Diagnostic Review',
-        'Urgent Care Triage',
-      ],
-    },
-  };
+  // 6. Build runtime configuration with the same builder the WebRTC path uses
+  const runtimeConfig = await buildRuntimeConfig({ tenant, agent, version });
 
   // 7. Atomic Call Initialization in Authoritative Database with Idempotency Key
   const effectiveRoomName =

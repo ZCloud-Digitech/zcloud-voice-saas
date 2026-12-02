@@ -1,6 +1,6 @@
 /**
  * Phase 3 Real Voice Pipeline & Database Acceptance Suite
- * Validates the complete voice workflow and real SQLite database persistence:
+ * Validates the complete voice workflow and real PostgreSQL database persistence:
  *
  * TEST A: Clinic Information ("What services do you offer?")
  * TEST B: Business Hours ("What time are you open Saturday?")

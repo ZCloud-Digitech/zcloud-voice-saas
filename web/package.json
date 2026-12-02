@@ -9,6 +9,8 @@
     "lint": "next lint",
     "prisma:generate": "prisma generate",
     "prisma:push": "prisma db push",
+    "prisma:migrate": "prisma migrate deploy",
+    "prisma:migrate:dev": "prisma migrate dev",
     "seed": "tsx prisma/seed.ts",
     "test:isolation": "tsx --env-file=.env src/test/tenant-isolation.ts",
     "test:runtime": "tsx --env-file=.env src/test/agent-runtime.test.ts",
@@ -16,7 +18,9 @@
     "test:clinic-tools": "tsx --env-file=.env src/test/clinic-tools.test.ts",
     "test:phase4": "tsx --env-file=.env src/test/phase4.test.ts",
     "test:phase3": "tsx --env-file=.env src/test/phase3-clinic-suite.test.ts",
-    "test:sip": "tsx --env-file=.env src/test/sip-telephony.test.ts"
+    "test:sip": "tsx --env-file=.env src/test/sip-telephony.test.ts",
+    "test:locale": "tsx --env-file=.env src/test/tenant-locale.test.ts",
+    "test:parity": "tsx --env-file=.env src/test/runtime-parity.test.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.4.1",

@@ -217,7 +217,7 @@ async function runPhase3Suite() {
     const reqCreateCust = createMockRequest('http://localhost/api/internal/clinic/customer/create', {
       tenantId: tenantA.id,
       name: 'Homer Simpson',
-      phone: '+1 (555) 321-9988',
+      phone: '+91 98765 43210',
       email: 'homer@springfield.org',
     });
     const resCreateCust = await createCustomer(reqCreateCust);
@@ -234,7 +234,7 @@ async function runPhase3Suite() {
     const reqDupCust = createMockRequest('http://localhost/api/internal/clinic/customer/create', {
       tenantId: tenantA.id,
       name: 'Homer J. Simpson',
-      phone: '5553219988', // unformatted
+      phone: '9876543210', // unformatted national number: tenant default dial code (+91) applies
     });
     const resDupCust = await createCustomer(reqDupCust);
     const dataDupCust = await resDupCust.json();
@@ -249,7 +249,7 @@ async function runPhase3Suite() {
     // find_customer
     const reqFind = createMockRequest('http://localhost/api/internal/clinic/customer/find', {
       tenantId: tenantA.id,
-      phone: '+15553219988',
+      phone: '+919876543210',
     });
     const resFind = await findCustomer(reqFind);
     const dataFind = await resFind.json();
@@ -288,7 +288,7 @@ async function runPhase3Suite() {
     const reqBook = createMockRequest('http://localhost/api/internal/clinic/book', {
       tenantId: tenantA.id,
       patientName: 'Homer J. Simpson',
-      phone: '+15553219988',
+      phone: '+919876543210',
       date: testDate,
       time: slotTime,
       serviceName: 'Teeth Cleaning',
@@ -338,7 +338,7 @@ async function runPhase3Suite() {
     const reqIdempotent = createMockRequest('http://localhost/api/internal/clinic/book', {
       tenantId: tenantA.id,
       patientName: 'Homer J. Simpson',
-      phone: '+15553219988',
+      phone: '+919876543210',
       date: testDate,
       time: slotTime,
       serviceName: 'Teeth Cleaning',
@@ -420,7 +420,7 @@ async function runPhase3Suite() {
     const testCall = await db.call.create({
       data: {
         tenantId: tenantA.id,
-        callerNumber: '+15553219988',
+        callerNumber: '+919876543210',
         direction: 'INBOUND',
         status: 'IN_PROGRESS',
       },
@@ -430,7 +430,7 @@ async function runPhase3Suite() {
       tenantId: tenantA.id,
       callId: testCall.id,
       reason: 'Caller requested to speak with front desk nurse',
-      callerNumber: '+15553219988',
+      callerNumber: '+919876543210',
     });
     const resTransfer = await requestTransfer(reqTransfer);
     const dataTransfer = await resTransfer.json();
@@ -455,7 +455,7 @@ async function runPhase3Suite() {
     // Tenant B cannot access Tenant A's customer
     const reqCrossFind = createMockRequest('http://localhost/api/internal/clinic/customer/find', {
       tenantId: tenantB.id,
-      phone: '+15553219988',
+      phone: '+919876543210',
     });
     const resCrossFind = await findCustomer(reqCrossFind);
     const dataCrossFind = await resCrossFind.json();

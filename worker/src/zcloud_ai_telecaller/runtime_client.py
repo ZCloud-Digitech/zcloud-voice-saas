@@ -29,6 +29,17 @@ class RuntimeClientValidationError(RuntimeClientError):
     """Raised when runtime request is invalid or version is unpublished (400)."""
 
 
+class RuntimeClientRejectedError(RuntimeClientValidationError):
+    """Raised when the control plane refuses the call for a business reason:
+    402 (quota exhausted) or 403 (tenant suspended/inactive). The call must be
+    rejected politely, never served by a fallback agent."""
+
+    def __init__(self, message: str, status: int = 403, code: str = "") -> None:
+        super().__init__(message)
+        self.status = status
+        self.code = code
+
+
 class RuntimeClientConnectionError(RuntimeClientError):
     """Raised on network failures, timeouts, or server errors (5xx)."""
 
@@ -51,7 +62,7 @@ class AgentRuntimeConfig(BaseModel):
     max_tokens: int = Field(default=500, validation_alias="maxTokens")
     voice_provider: str = Field(default="piper", validation_alias="voiceProvider")
     voice_id: str = Field(default="en_US-lessac-medium", validation_alias="voiceId")
-    voice_language: str = Field(default="en-US", validation_alias="voiceLanguage")
+    voice_language: str = Field(default="en-IN", validation_alias="voiceLanguage")
     ai_model: str = Field(default="gemini-2.5-flash", validation_alias="aiModel")
     llm_provider: Optional[str] = Field(default=None, validation_alias="llmProvider")
     llm_base_url: Optional[str] = Field(default=None, validation_alias="llmBaseUrl")
@@ -469,13 +480,15 @@ class RuntimeConfigClient:
                             err_msg = "Bad request to control plane (400)"
                         raise RuntimeClientValidationError(err_msg)
 
-                    if resp.status == 403:
+                    if resp.status in (402, 403):
+                        err_code = ""
                         try:
                             err_body = await resp.json()
                             err_msg = err_body.get("error", {}).get("message", "Tenant is inactive or suspended")
+                            err_code = err_body.get("error", {}).get("code", "")
                         except Exception:
-                            err_msg = "Tenant is inactive or suspended (403)"
-                        raise RuntimeClientValidationError(err_msg)
+                            err_msg = f"Tenant is inactive, suspended or over quota ({resp.status})"
+                        raise RuntimeClientRejectedError(err_msg, status=resp.status, code=err_code)
 
                     raise RuntimeClientConnectionError(
                         f"Control plane returned unexpected HTTP status {resp.status}"
@@ -1080,12 +1093,22 @@ class RuntimeConfigClient:
                             err_msg = f"Phone number {called_number} or agent not found (404)"
                         raise RuntimeClientNotFoundError(err_msg)
 
-                    if resp.status in (400, 402, 403):
+                    if resp.status in (402, 403):
+                        err_code = ""
                         try:
                             err_body = await resp.json()
                             err_msg = err_body.get("error", {}).get("message", f"Request rejected ({resp.status})")
+                            err_code = err_body.get("error", {}).get("code", "")
                         except Exception:
                             err_msg = f"Request rejected ({resp.status})"
+                        raise RuntimeClientRejectedError(err_msg, status=resp.status, code=err_code)
+
+                    if resp.status == 400:
+                        try:
+                            err_body = await resp.json()
+                            err_msg = err_body.get("error", {}).get("message", "Request rejected (400)")
+                        except Exception:
+                            err_msg = "Request rejected (400)"
                         raise RuntimeClientValidationError(err_msg)
 
                     raise RuntimeClientConnectionError(

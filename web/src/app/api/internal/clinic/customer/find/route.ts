@@ -1,19 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { normalizePhoneForTenant, resolveTenantLocale } from '@/lib/tenant-locale';
 
 function verifyWorkerAuth(req: NextRequest): boolean {
   const authHeader = req.headers.get('authorization') || '';
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
   const expectedSecret = process.env.WORKER_API_SECRET;
   return Boolean(expectedSecret && token && token === expectedSecret);
-}
-
-function normalizePhone(p: string): string {
-  const digits = p.replace(/[^\d+]/g, '').trim();
-  if (digits.length === 10 && !digits.startsWith('+')) {
-    return `+1${digits}`;
-  }
-  return digits;
 }
 
 export async function POST(req: NextRequest) {
@@ -53,7 +46,12 @@ export async function POST(req: NextRequest) {
 
     const whereOr: any[] = [];
     if (phone && phone.trim()) {
-      const cleanPhone = normalizePhone(phone.trim());
+      const cleanPhone = normalizePhoneForTenant(
+      phone.trim(),
+      resolveTenantLocale(
+        await db.tenant.findUnique({ where: { id: tenantId }, select: { country: true, timezone: true } })
+      ).dialCode
+    );
       whereOr.push({ phone: cleanPhone });
       whereOr.push({ phone: phone.trim() });
     }

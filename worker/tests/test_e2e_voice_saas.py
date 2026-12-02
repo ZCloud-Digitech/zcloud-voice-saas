@@ -277,7 +277,7 @@ def test_e2e_clinical_safety_rules():
     # 1. Emergency input
     res_emer = engine.evaluate_pre_turn("I have severe crushing chest pain and shortness of breath")
     assert res_emer.action == "ESCALATE"
-    assert "911" in res_emer.message
+    assert "112" in res_emer.message
 
     # 2. Medical advice solicitation
     res_diag = engine.evaluate_pre_turn("What medication should I take for a swollen infected tooth?")

@@ -1,17 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { resolveTenantBusinessRules } from '@/services/rules.service';
-import { clinicService } from '@/services/clinic.service';
-import { decryptSecret } from '@/lib/encryption';
-
-function safeJsonParse(val: string | null | undefined, fallback: any = {}) {
-  if (!val) return fallback;
-  try {
-    return JSON.parse(val);
-  } catch {
-    return fallback;
-  }
-}
+import { buildRuntimeConfig } from '@/services/runtime-config.service';
+import { checkEntitlement } from '@/services/entitlement.service';
 
 /**
  * Internal Machine-to-Machine Agent Runtime API
@@ -73,24 +63,15 @@ export async function GET(req: NextRequest) {
       select: {
         id: true,
         name: true,
-        legalName: true,
         phone: true,
         email: true,
+        country: true,
         timezone: true,
         address: true,
         city: true,
         state: true,
         postalCode: true,
-        description: true,
         status: true,
-        knowledgeDocs: {
-          where: { status: 'READY' },
-          select: { title: true, content: true },
-        },
-        integrations: {
-          where: { status: 'CONNECTED' },
-          select: { provider: true, credentialsEncrypted: true },
-        },
       },
     });
 
@@ -204,90 +185,23 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    // Format clean clinic address
-    const addressParts = [tenant.address, tenant.city, tenant.state, tenant.postalCode].filter(Boolean);
-    const formattedAddress = addressParts.join(', ') || 'Main Clinic Location';
-
-    // 7. Resolve dynamic clinic profile, services, and business hours from authoritative database
-    let profileData: any = null;
-    let servicesList: string[] = [];
-    let hoursSchedule: any = null;
-    try {
-      profileData = await clinicService.getClinicProfile(tenantId);
-      const activeServices = await clinicService.listServices(tenantId, true);
-      servicesList = activeServices.map((s) => s.name);
-      hoursSchedule = await clinicService.getBusinessHours(tenantId);
-    } catch (e) {
-      console.warn('Fallback to legacy profile/hours:', e);
+    // 7. Quota gate: reject instead of running the agent for free
+    const entitlement = await checkEntitlement(tenantId, 'VOICE_MINUTES');
+    if (!entitlement.allowed) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: 'QUOTA_EXCEEDED',
+            message: 'Monthly voice minutes quota exceeded for this tenant.',
+          },
+        },
+        { status: 402 }
+      );
     }
 
-    // 8. Decrypt tenant BYOK credentials securely for machine-to-machine worker use
-    const byokCredentials: Record<string, string> = {};
-    if (tenant.integrations) {
-      for (const int of tenant.integrations) {
-        if (int.credentialsEncrypted) {
-          const decrypted = decryptSecret(int.credentialsEncrypted);
-          if (decrypted) {
-            if (int.provider === 'BYOK_SARVAM') byokCredentials.sarvamApiKey = decrypted;
-            if (int.provider === 'BYOK_GEMINI') byokCredentials.geminiApiKey = decrypted;
-            if (int.provider === 'BYOK_OPENAI') byokCredentials.openaiApiKey = decrypted;
-          }
-        }
-      }
-    }
-
-    // 9. Assemble strictly runtime-safe configuration
-    const runtimeConfig = {
-      tenantId,
-      agentId: agent.id,
-      agentVersionId: version.id,
-      name: agent.name,
-      prompt: version.prompt || version.systemInstructions || 'You are a professional clinic AI voice assistant.',
-      greeting: version.greeting || 'Hello, how can I help you today?',
-      closingMessage: version.closingMessage || 'Thank you for calling. Goodbye.',
-      personality: version.personality || 'professional, empathetic, concise',
-      tone: version.tone || 'warm',
-      temperature: version.temperature ?? 0.7,
-      maxTokens: version.maxTokens ?? 500,
-      voiceProvider: version.voiceProvider || 'piper',
-      voiceId: version.voiceId || 'en_US-lessac-medium',
-      voiceLanguage: version.voiceLanguage || 'en-US',
-      aiModel: version.aiModel || 'gemini-2.5-flash',
-      llmProvider: (version as any).llmProvider || (version.aiModel?.includes('qwen') || version.aiModel?.includes('ollama') ? 'ollama' : 'gemini'),
-      llmBaseUrl: (version as any).llmBaseUrl || (version.aiModel?.includes('qwen') || version.aiModel?.includes('ollama') ? 'http://127.0.0.1:11434' : undefined),
-      sttProvider: (version as any).sttProvider || 'faster-whisper',
-      aiMode: (version as any).llmProvider === 'ollama' || version.aiModel?.includes('qwen') ? 'LOCAL_AI' : ((version as any).llmProvider === 'hybrid' ? 'HYBRID' : 'CLOUD_AI'),
-      toolsConfig: safeJsonParse(version.toolsConfigJson, {}),
-      businessRules: resolveTenantBusinessRules(tenantId, (version as any).businessRulesJson),
-      businessHours: hoursSchedule ? { schedule: hoursSchedule } : safeJsonParse(version.businessHoursJson, {}),
-      transferRules: safeJsonParse(version.transferRulesJson, {}),
-      byokCredentials,
-      languageSettings: {
-        voiceLanguage: version.voiceLanguage || 'en-US',
-        routeThanglishToSarvam: true,
-        multilingualMode: true,
-      },
-      clinicProfile: {
-        name: profileData?.clinicName || tenant.name,
-        phone: profileData?.phone || tenant.phone || '+1 (555) 234-5678',
-        email: profileData?.email || tenant.email || 'info@clinic.example.com',
-        timezone: profileData?.timezone || tenant.timezone || 'America/New_York',
-        address: profileData?.address || formattedAddress,
-        website: profileData?.website || undefined,
-        emergencyInstruction: profileData?.emergencyInstruction || undefined,
-        services: servicesList.length > 0 ? servicesList : [
-          'Routine Consultation & Examination',
-          'Dental Cleaning & Checkup',
-          'Follow-up Appointment',
-          'Diagnostic Review',
-          'Urgent Care Triage',
-        ],
-      },
-      knowledgeBase: (tenant.knowledgeDocs || []).map((doc) => ({
-        title: doc.title,
-        content: doc.content || '',
-      })),
-    };
+    // 8. Shared builder (identical to the inbound SIP path)
+    const runtimeConfig = await buildRuntimeConfig({ tenant, agent, version });
 
     return NextResponse.json({
       success: true,

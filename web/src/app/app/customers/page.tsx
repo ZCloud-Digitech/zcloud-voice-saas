@@ -183,7 +183,7 @@ export default function CustomersPage() {
                 <input
                   type="tel"
                   className="form-control"
-                  placeholder="+1 (555) 333-8899"
+                  placeholder="+91 98765 43210"
                   value={newCust.phone}
                   onChange={(e) => setNewCust({ ...newCust, phone: e.target.value })}
                   required

@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { AgentDispatchClient } from 'livekit-server-sdk';
+import { db } from '@/lib/db';
 import { checkEntitlement } from './entitlement.service';
 
 export interface LiveKitSessionRequest {
@@ -38,10 +39,20 @@ export async function createLiveKitSessionToken(
 ): Promise<LiveKitTokenResponse> {
   const { tenantId, agentId, agentVersionId, environment, participantName, isTestSession } = params;
 
-  // 1. Enforce usage limits server-side
+  // 1. Reject suspended tenants and enforce usage limits server-side
+  const tenantRow = await db.tenant.findUnique({ where: { id: tenantId }, select: { status: true } });
+  if (!tenantRow || (tenantRow.status !== 'ACTIVE' && tenantRow.status !== 'TRIAL')) {
+    throw Object.assign(new Error('This account is not active. Please contact support.'), {
+      code: 'TENANT_INACTIVE',
+      statusCode: 403,
+    });
+  }
   const entitlement = await checkEntitlement(tenantId, 'VOICE_MINUTES');
   if (!entitlement.allowed) {
-    throw new Error('Monthly voice minutes quota exceeded for this tenant. Please upgrade your plan.');
+    throw Object.assign(new Error('Monthly voice minutes quota exceeded for this tenant. Please upgrade your plan.'), {
+      code: 'QUOTA_EXCEEDED',
+      statusCode: 402,
+    });
   }
 
   const livekitKey = process.env.LIVEKIT_API_KEY;

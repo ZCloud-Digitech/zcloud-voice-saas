@@ -1,4 +1,5 @@
 import { db } from '@/lib/db';
+import { DEFAULT_TIMEZONE, resolveTenantLocale } from '@/lib/tenant-locale';
 import { checkEntitlement } from '@/services/entitlement.service';
 import { concurrencyService } from '@/services/concurrency.service';
 
@@ -125,14 +126,14 @@ export class OutboundService {
   /**
    * Enforces TCPA and local permissible calling hours (default 9 AM to 8 PM local time).
    */
-  isPermissibleCallingHour(timezone = 'America/New_York'): boolean {
+  isPermissibleCallingHour(timezone = DEFAULT_TIMEZONE): boolean {
     try {
       const now = new Date();
       const localTimeStr = now.toLocaleTimeString('en-US', { timeZone: timezone, hour12: false });
       const currentHour = parseInt(localTimeStr.split(':')[0], 10);
       return currentHour >= 9 && currentHour < 20; // 9:00 to 19:59
     } catch {
-      return true; // Fallback to permissive if timezone parsing fails
+      return false; // Fail closed if the timezone cannot be parsed
     }
   }
 
@@ -170,7 +171,14 @@ export class OutboundService {
 
     // 3. Permissible calling hours (skipped for transactional appointment reminders if urgent)
     const tenant = await db.tenant.findUnique({ where: { id: tenantId } });
-    if (!isTransactional && !this.isPermissibleCallingHour(tenant?.timezone || 'America/New_York')) {
+    if (!tenant || (tenant.status !== 'ACTIVE' && tenant.status !== 'TRIAL')) {
+      return {
+        success: false,
+        errorCode: 'TENANT_INACTIVE',
+        errorMessage: 'Tenant account is not active; outbound calling is disabled.',
+      };
+    }
+    if (!isTransactional && !this.isPermissibleCallingHour(resolveTenantLocale(tenant).timezone)) {
       return {
         success: false,
         errorCode: 'OUTSIDE_CALLING_HOURS',
@@ -207,7 +215,7 @@ export class OutboundService {
       data: {
         tenantId,
         agentId: resolvedAgentId,
-        callerNumber: callerId || tenant?.phone || '+15552345678',
+        callerNumber: callerId || tenant?.phone || 'Unknown',
         recipientNumber,
         callerName: customerName || 'Outbound Patient',
         direction: 'OUTBOUND',

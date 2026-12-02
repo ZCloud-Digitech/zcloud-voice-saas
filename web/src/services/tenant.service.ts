@@ -215,7 +215,7 @@ export async function createTenantWithWizard(
       prompt: input.voiceAgent.prompt,
       voiceProvider: input.voiceAgent.voiceProvider || 'Cartesia',
       voiceId: input.voiceAgent.voiceId || 'sonic-english',
-      voiceLanguage: input.voiceAgent.language || 'en-US',
+      voiceLanguage: input.voiceAgent.language || 'en-IN',
       toolsConfigJson: JSON.stringify(input.tools || {}),
       isPublished: true,
       publishedAt: new Date(),

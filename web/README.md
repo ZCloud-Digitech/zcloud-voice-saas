@@ -74,11 +74,12 @@ npm install
 ```
 > 💡 *Tanglish:* Ella required npm packages (Next.js 15, Prisma, bcryptjs, jsonwebtoken, Lucide icons) install aagum.
 
-### Step 2: Push Database Schema (SQLite / PostgreSQL)
+### Step 2: Apply Database Migrations (PostgreSQL + pgvector)
 ```bash
-npx prisma db push
+docker run -d --name zcloud-pg -e POSTGRES_USER=zcloud -e POSTGRES_PASSWORD=zcloud -e POSTGRES_DB=zcloud_receptionist -p 5432:5432 pgvector/pgvector:pg16
+npx prisma migrate deploy
 ```
-> 💡 *Tanglish:* Local SQLite database (`dev.db`) automatic-ah create aagi, multi-tenant tables ready aagidum.
+> The database must be PostgreSQL with the `pgvector` extension (the pgvector/pgvector image has it). SQLite is no longer supported.
 
 ### Step 3: Seed Demo Data (Test Tenants & Agents)
 ```bash

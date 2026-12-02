@@ -19,6 +19,13 @@ from typing import Any, Callable, Coroutine, Optional
 
 from livekit.agents.llm import function_tool
 
+from zcloud_ai_telecaller.tenant_locale import (
+    DEFAULT_DIAL_CODE,
+    clinic_contact,
+    dial_code,
+    emergency_numbers,
+    normalize_phone as _normalize_phone,
+)
 from zcloud_ai_telecaller.conversation_state import ConversationStateManager
 from zcloud_ai_telecaller.runtime_client import (
     RuntimeClientAuthError,
@@ -136,12 +143,9 @@ def normalize_time(time_str: str) -> str:
     return cleaned
 
 
-def normalize_phone(phone_str: str) -> str:
-    """Normalizes phone string to clean formatted representation."""
-    cleaned = re.sub(r"[^\d+]", "", phone_str.strip())
-    if len(cleaned) == 10 and not cleaned.startswith("+"):
-        return f"+1{cleaned}"
-    return cleaned
+def normalize_phone(phone_str: str, code: str = DEFAULT_DIAL_CODE) -> str:
+    """Normalizes a phone string, adding the tenant's dial code (default +91) to bare national numbers."""
+    return _normalize_phone(phone_str, code)
 
 
 class ToolLoopLimiter:
@@ -301,7 +305,7 @@ class ClinicToolsManager:
 
         norm_date = normalize_date(date)
         norm_time = normalize_time(time)
-        norm_phone = normalize_phone(phone)
+        norm_phone = normalize_phone(phone, dial_code(self.clinic_profile))
         trimmed_name = patient_name.strip()
 
         invocation = (
@@ -440,7 +444,7 @@ class ClinicToolsManager:
             logger.error("Failed to retrieve clinic info: %s", exc)
             await self._emit_event(invocation, f"Error: {exc}")
             c_name = self.clinic_profile.get("name", "our clinic")
-            c_phone = self.clinic_profile.get("phone", "+1 (555) 234-5678")
+            c_phone = clinic_contact(self.clinic_profile)
             c_address = self.clinic_profile.get("address", "our primary location")
             return f"{c_name} is located at {c_address}. You can reach us at {c_phone}."
 
@@ -472,7 +476,7 @@ class ClinicToolsManager:
         except Exception as exc:
             logger.error("Failed to retrieve services: %s", exc)
             await self._emit_event(invocation, f"Error: {exc}")
-            return "We provide general consultations, cleanings, and routine checkups. Would you like to book a visit?"
+            return "I could not load our service list right now. Our front desk team can tell you exactly what we offer."
 
     async def get_business_hours_action(self) -> str:
         """Retrieves weekly operating hours and closed days for the clinic."""
@@ -498,11 +502,11 @@ class ClinicToolsManager:
         except Exception as exc:
             logger.error("Failed to retrieve business hours: %s", exc)
             await self._emit_event(invocation, f"Error: {exc}")
-            return "We are open Monday through Friday from 8 AM to 6 PM, Saturday 9 AM to 1 PM, and closed on Sundays."
+            return "I could not load our opening hours right now. Our front desk team can confirm them for you."
 
     async def find_customer_action(self, phone: str = "", email: str = "") -> str:
         """Finds existing customer profile in tenant CRM."""
-        norm_phone = normalize_phone(phone) if phone else None
+        norm_phone = normalize_phone(phone, dial_code(self.clinic_profile)) if phone else None
         clean_email = email.strip() if email else None
 
         invocation = f"find_customer(phone='{norm_phone or ''}', email='{clean_email or ''}')"
@@ -533,7 +537,7 @@ class ClinicToolsManager:
 
     async def create_customer_action(self, name: str, phone: str, email: str = "") -> str:
         """Registers new patient contact in tenant CRM."""
-        norm_phone = normalize_phone(phone)
+        norm_phone = normalize_phone(phone, dial_code(self.clinic_profile))
         trimmed_name = name.strip()
         clean_email = email.strip() if email else None
 
@@ -570,14 +574,14 @@ class ClinicToolsManager:
                 call_id=self.call_id,
                 reason=reason or "Customer requested staff transfer",
             )
-            phone = res.get("transferNumber") or self.clinic_profile.get("phone", "+1 (555) 234-5678")
+            phone = res.get("transferNumber") or clinic_contact(self.clinic_profile)
             fallback = res.get("fallbackMessage") or f"I am transferring you to our front desk staff at {phone}. Please hold."
             result_str = f"Transferred to {phone}: {reason}"
             await self._emit_event(invocation, result_str)
             return fallback
         except Exception as exc:
             logger.error("Failed to request transfer: %s", exc)
-            phone = self.clinic_profile.get("phone", "+1 (555) 234-5678")
+            phone = clinic_contact(self.clinic_profile)
             await self._emit_event(invocation, f"Fallback transfer to {phone}")
             return f"Please hold while I connect you with our clinic staff directly at {phone}."
 
@@ -592,15 +596,15 @@ class ClinicToolsManager:
 
         handoff = self.transfer_rules.get(
             "handoffMessage",
-            "If this is a medical emergency, please hang up and dial 911 immediately or visit the nearest emergency room.",
+            f"If this is a medical emergency, please hang up and dial {emergency_numbers(self.clinic_profile)} immediately or visit the nearest emergency room.",
         )
-        phone = self.transfer_rules.get("primaryNumber") or self.clinic_profile.get("phone", "+1 (555) 234-5678")
+        phone = self.transfer_rules.get("primaryNumber") or clinic_contact(self.clinic_profile)
         result_str = f"Escalated: {symptoms_or_reason}"
         await self._emit_event(invocation, result_str)
 
         return (
             f"CLINICAL SAFETY ALERT: As an AI administrative assistant, I cannot provide medical diagnosis. "
-            f"If this is a medical emergency, please hang up and dial 911 immediately or visit the nearest emergency room. "
+            f"If this is a medical emergency, please hang up and dial {emergency_numbers(self.clinic_profile)} immediately or visit the nearest emergency room. "
             f"{handoff} For urgent clinical triage, our emergency nurse line is available at {phone}."
         )
 

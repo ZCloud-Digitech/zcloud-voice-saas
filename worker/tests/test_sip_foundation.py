@@ -22,6 +22,7 @@ from zcloud_ai_telecaller.runtime_client import (
     RuntimeClientAuthError,
     RuntimeClientConnectionError,
     RuntimeClientNotFoundError,
+    RuntimeClientRejectedError,
     RuntimeClientValidationError,
     RuntimeConfigClient,
     extract_sip_participant_info,
@@ -360,18 +361,50 @@ def test_session_abstractions_properties():
     assert sip_sess.call_id == "call-db-id-01"
 
 
-@pytest.mark.asyncio
-async def test_inbound_sip_fallback_when_control_plane_fails(monkeypatch):
-    """Verify that inbound SIP session does not abort on control plane failure and starts fallback session."""
-    from unittest.mock import AsyncMock, MagicMock
-    from zcloud_ai_telecaller import agent
+def _mock_http(status, body):
+    mock_resp = MagicMock()
+    mock_resp.status = status
+    mock_resp.json = AsyncMock(return_value=body)
+    mock_resp.__aenter__ = AsyncMock(return_value=mock_resp)
+    mock_resp.__aexit__ = AsyncMock(return_value=None)
+    mock_session = MagicMock()
+    mock_session.post = MagicMock(return_value=mock_resp)
+    mock_session.get = MagicMock(return_value=mock_resp)
+    mock_session.__aenter__ = AsyncMock(return_value=mock_session)
+    mock_session.__aexit__ = AsyncMock(return_value=None)
+    return mock_session
 
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status,code", [(403, "TENANT_INACTIVE"), (402, "QUOTA_EXCEEDED")])
+async def test_resolve_sip_inbound_maps_suspended_and_quota_to_rejection(status, code):
+    """403 (suspended) and 402 (over quota) must surface as RuntimeClientRejectedError."""
+    from zcloud_ai_telecaller.runtime_client import RuntimeClientRejectedError
+
+    client = RuntimeConfigClient(base_url="http://mock-control-plane:3000", worker_api_secret="valid_secret")
+    session = _mock_http(status, {"success": False, "error": {"code": code, "message": "refused"}})
+    with patch("aiohttp.ClientSession", return_value=session):
+        with pytest.raises(RuntimeClientRejectedError) as exc_info:
+            await client.resolve_sip_inbound(called_number="+918040001000", caller_number="+919876543210")
+    assert exc_info.value.status == status
+    assert exc_info.value.code == code
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [402, 403])
+async def test_fetch_agent_runtime_maps_suspended_and_quota_to_rejection(status):
+    from zcloud_ai_telecaller.runtime_client import RuntimeClientRejectedError
+
+    client = RuntimeConfigClient(base_url="http://mock-control-plane:3000", worker_api_secret="valid_secret")
+    session = _mock_http(status, {"success": False, "error": {"code": "X", "message": "refused"}})
+    with patch("aiohttp.ClientSession", return_value=session):
+        with pytest.raises(RuntimeClientRejectedError):
+            await client.fetch_agent_runtime(tenant_id="t1", agent_id="a1")
+
+
+def _sip_ctx():
     mock_room = MagicMock()
     mock_room.name = "sip-clinic-test-call-123"
-
-    mock_job = MagicMock()
-    mock_job.id = "job-sip-123"
-
     mock_participant = MagicMock()
     mock_participant.identity = "sip_+919876543210"
     mock_participant.attributes = {
@@ -380,31 +413,86 @@ async def test_inbound_sip_fallback_when_control_plane_fails(monkeypatch):
         "sip.callID": "plivo-call-abc",
     }
     mock_participant.kind = "SIP"
-
     mock_ctx = MagicMock()
     mock_ctx.room = mock_room
-    mock_ctx.job = mock_job
+    mock_ctx.job = MagicMock()
     mock_ctx.proc = MagicMock()
     mock_ctx.proc.userdata = {}
     mock_ctx.connect = AsyncMock()
     mock_ctx.wait_for_participant = AsyncMock(return_value=mock_participant)
-    mock_ctx.add_shutdown_callback = MagicMock()
+    mock_ctx.delete_room = AsyncMock()
+    return mock_ctx
 
-    mock_session = MagicMock()
-    mock_session.on = MagicMock(return_value=lambda fn: fn)
-    mock_session.start = AsyncMock()
-    mock_session.say = AsyncMock()
 
-    monkeypatch.setattr(agent, "create_agent_session", lambda **kwargs: mock_session)
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error",
+    [
+        RuntimeClientRejectedError("Tenant is SUSPENDED", status=403, code="TENANT_INACTIVE"),
+        RuntimeClientRejectedError("Quota exceeded", status=402, code="QUOTA_EXCEEDED"),
+        RuntimeClientNotFoundError("Phone number not found"),
+    ],
+)
+async def test_inbound_sip_is_rejected_not_served_when_control_plane_refuses(monkeypatch, error):
+    """No fallback agent: any failed tenant resolution rejects the call and never builds a voice session."""
+    from zcloud_ai_telecaller import agent
 
-    # Force control plane resolution to fail (e.g. 404 or connection error)
+    mock_ctx = _sip_ctx()
+    create_session = MagicMock()
+    monkeypatch.setattr(agent, "create_agent_session", create_session)
+    reject = AsyncMock()
+    monkeypatch.setattr(agent, "reject_call", reject)
+
     mock_client = MagicMock()
-    mock_client.resolve_sip_inbound = AsyncMock(side_effect=RuntimeClientNotFoundError("Phone number not found"))
+    mock_client.resolve_sip_inbound = AsyncMock(side_effect=error)
     monkeypatch.setattr(agent, "RuntimeConfigClient", lambda **kwargs: mock_client)
 
     await agent.entrypoint(mock_ctx)
 
-    # Verify session was NOT aborted: session.start and session.say were called
-    mock_session.start.assert_awaited_once()
-    mock_session.say.assert_awaited_once_with(agent.GREETING_MESSAGE)
+    reject.assert_awaited_once()
+    assert reject.await_args.args[1] is error
+    create_session.assert_not_called()
 
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error,expected",
+    [
+        (RuntimeClientRejectedError("suspended", status=403), "REJECT_MESSAGE_UNAVAILABLE"),
+        (RuntimeClientNotFoundError("nope"), "REJECT_MESSAGE_TECHNICAL"),
+        (None, "REJECT_MESSAGE_TECHNICAL"),
+    ],
+)
+async def test_reject_call_speaks_polite_notice_then_ends_call(monkeypatch, error, expected):
+    from zcloud_ai_telecaller import agent
+    from zcloud_ai_telecaller.config import get_settings
+
+    mock_ctx = _sip_ctx()
+    handle = MagicMock()
+    handle.wait_for_playout = AsyncMock()
+    fake_session = MagicMock()
+    fake_session.start = AsyncMock()
+    fake_session.say = MagicMock(return_value=handle)
+    fake_session.aclose = AsyncMock()
+    monkeypatch.setattr(agent, "AgentSession", lambda **kwargs: fake_session)
+    monkeypatch.setattr(agent, "PiperTTS", lambda **kwargs: MagicMock())
+
+    await agent.reject_call(mock_ctx, error, get_settings(), MagicMock())
+
+    fake_session.say.assert_called_once()
+    assert fake_session.say.call_args.args[0] == getattr(agent, expected)
+    handle.wait_for_playout.assert_awaited_once()
+    mock_ctx.delete_room.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_reject_call_still_hangs_up_when_tts_fails(monkeypatch):
+    from zcloud_ai_telecaller import agent
+    from zcloud_ai_telecaller.config import get_settings
+
+    mock_ctx = _sip_ctx()
+    monkeypatch.setattr(agent, "PiperTTS", MagicMock(side_effect=RuntimeError("voice model unavailable")))
+
+    await agent.reject_call(mock_ctx, RuntimeClientRejectedError("suspended", status=403), get_settings(), MagicMock())
+
+    mock_ctx.delete_room.assert_awaited_once()

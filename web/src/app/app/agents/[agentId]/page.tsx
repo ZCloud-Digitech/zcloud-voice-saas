@@ -43,7 +43,7 @@ export default function AgentConfigurationPage({
     tone: 'friendly',
     voiceProvider: 'Cartesia',
     voiceId: 'sonic-english-female',
-    voiceLanguage: 'en-US',
+    voiceLanguage: 'en-IN',
     voiceSpeed: 1.0,
     aiModel: 'gpt-4o-mini',
     temperature: 0.6,
@@ -55,12 +55,12 @@ export default function AgentConfigurationPage({
     changeSummary: 'Configuration adjustments',
     businessHours: {
       enabled: true,
-      timezone: 'America/New_York',
+      timezone: 'Asia/Kolkata',
       afterHoursAction: 'take_message_or_emergency_transfer',
     },
     transferRules: {
-      primaryNumber: '+1 (555) 234-9999',
-      fallbackNumber: '+1 (555) 234-8888',
+      primaryNumber: '',
+      fallbackNumber: '',
       timeoutSeconds: 25,
       handoffMessage: 'Please hold while I connect you to a staff member.',
     },
@@ -97,7 +97,7 @@ export default function AgentConfigurationPage({
             tone: current.tone || 'friendly',
             voiceProvider: current.voiceProvider || 'Cartesia',
             voiceId: current.voiceId || 'sonic-english-female',
-            voiceLanguage: current.voiceLanguage || 'en-US',
+            voiceLanguage: current.voiceLanguage || 'en-IN',
             voiceSpeed: current.voiceSpeed || 1.0,
             aiModel: current.aiModel || 'gpt-4o-mini',
             temperature: current.temperature || 0.6,
@@ -109,12 +109,12 @@ export default function AgentConfigurationPage({
             changeSummary: `Update version from v${current.versionNumber || 1}`,
             businessHours: {
               enabled: true,
-              timezone: 'America/New_York',
+              timezone: 'Asia/Kolkata',
               afterHoursAction: 'take_message_or_emergency_transfer',
             },
             transferRules: {
-              primaryNumber: '+1 (555) 234-9999',
-              fallbackNumber: '+1 (555) 234-8888',
+              primaryNumber: '',
+              fallbackNumber: '',
               timeoutSeconds: 25,
               handoffMessage: 'Please hold while I connect you to a staff member.',
             },
@@ -366,6 +366,7 @@ export default function AgentConfigurationPage({
                 value={config.voiceLanguage}
                 onChange={(e) => setConfig({ ...config, voiceLanguage: e.target.value })}
               >
+                <option value="en-IN">English (India)</option>
                 <option value="en-US">English (United States)</option>
                 <option value="en-GB">English (United Kingdom)</option>
                 <option value="es-US">Spanish (United States)</option>

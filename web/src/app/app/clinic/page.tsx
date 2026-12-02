@@ -16,7 +16,7 @@ export default function ClinicManagementPage() {
     phone: '',
     email: '',
     address: '',
-    timezone: 'America/New_York',
+    timezone: 'Asia/Kolkata',
     website: '',
     emergencyInstruction: '',
   });
@@ -63,7 +63,7 @@ export default function ClinicManagementPage() {
           phone: profRes.data.profile.phone || '',
           email: profRes.data.profile.email || '',
           address: profRes.data.profile.address || '',
-          timezone: profRes.data.profile.timezone || 'America/New_York',
+          timezone: profRes.data.profile.timezone || 'Asia/Kolkata',
           website: profRes.data.profile.website || '',
           emergencyInstruction: profRes.data.profile.emergencyInstruction || '',
         });
@@ -262,7 +262,7 @@ export default function ClinicManagementPage() {
                   className="form-control"
                   value={profile.phone}
                   onChange={(e) => setProfile({ ...profile, phone: e.target.value })}
-                  placeholder="+1 (555) 234-5678"
+                  placeholder="+91 98765 43210"
                 />
               </div>
               <div className="form-group">
@@ -305,6 +305,7 @@ export default function ClinicManagementPage() {
                 value={profile.timezone}
                 onChange={(e) => setProfile({ ...profile, timezone: e.target.value })}
               >
+                <option value="Asia/Kolkata">India Standard Time (Asia/Kolkata)</option>
                 <option value="America/New_York">Eastern Time (America/New_York)</option>
                 <option value="America/Chicago">Central Time (America/Chicago)</option>
                 <option value="America/Denver">Mountain Time (America/Denver)</option>

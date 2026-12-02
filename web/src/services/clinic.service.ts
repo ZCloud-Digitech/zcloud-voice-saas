@@ -1,4 +1,5 @@
 import { db } from '@/lib/db';
+import { DEFAULT_TIMEZONE, resolveTenantLocale } from '@/lib/tenant-locale';
 
 export interface ClinicProfileData {
   clinicName: string;
@@ -57,18 +58,18 @@ export class ClinicService {
         throw new Error(`Tenant ${tenantId} not found`);
       }
 
+      const locale = resolveTenantLocale(tenant);
       profile = await db.clinicProfile.create({
         data: {
           tenantId,
           clinicName: tenant.name || 'Healthcare Clinic',
-          description: tenant.description || 'Comprehensive medical and healthcare services.',
-          phone: tenant.phone || '+1 (555) 234-5678',
-          email: tenant.email || 'info@clinic.com',
-          address: tenant.address || '100 Medical Center Blvd',
-          timezone: tenant.timezone || 'America/New_York',
-          website: tenant.website || 'https://clinic.example.com',
-          emergencyInstruction:
-            'If this is a life-threatening medical emergency, please hang up immediately and call 911 or proceed to the nearest emergency room.',
+          description: tenant.description || null,
+          phone: tenant.phone || null,
+          email: tenant.email || null,
+          address: tenant.address || null,
+          timezone: locale.timezone,
+          website: tenant.website || null,
+          emergencyInstruction: locale.emergencyInstruction,
         },
       });
     }
@@ -88,7 +89,7 @@ export class ClinicService {
         phone: data.phone,
         email: data.email,
         address: data.address,
-        timezone: data.timezone || 'America/New_York',
+        timezone: data.timezone || DEFAULT_TIMEZONE,
         website: data.website,
         emergencyInstruction: data.emergencyInstruction,
       },
@@ -99,7 +100,7 @@ export class ClinicService {
         phone: data.phone,
         email: data.email,
         address: data.address,
-        timezone: data.timezone || 'America/New_York',
+        timezone: data.timezone || DEFAULT_TIMEZONE,
         website: data.website,
         emergencyInstruction: data.emergencyInstruction,
       },

@@ -80,7 +80,7 @@ const DEFAULT_SAFETY_RULES: SafetyRules = {
     'choking',
   ],
   emergencyHandoffMessage:
-    'If you are experiencing a life-threatening medical emergency, please hang up immediately and dial 911 (or your local emergency number) or go to the nearest emergency department.',
+    'If you are experiencing a life-threatening medical emergency, please hang up immediately and dial 112 (ambulance 108) or go to the nearest emergency department.',
 };
 
 const DEFAULT_SECURITY_RULES: SecurityRules = {
@@ -144,7 +144,8 @@ const DEFAULT_STYLE_AND_TONE: StyleAndTone = {
  */
 export function resolveTenantBusinessRules(
   tenantId: string,
-  rawConfigJson?: string | null
+  rawConfigJson?: string | null,
+  emergencyHandoffMessage?: string
 ): CompleteBusinessRules {
   let overrides: Partial<TenantBusinessRules & ConversationPolicy & StyleAndTone> = {};
   if (rawConfigJson) {
@@ -165,7 +166,10 @@ export function resolveTenantBusinessRules(
       '6_knowledge_and_context',
       '7_llm_style_and_tone',
     ],
-    safetyRules: { ...DEFAULT_SAFETY_RULES },
+    safetyRules: {
+      ...DEFAULT_SAFETY_RULES,
+      ...(emergencyHandoffMessage ? { emergencyHandoffMessage } : {}),
+    },
     securityRules: { ...DEFAULT_SECURITY_RULES },
     businessRules: {
       ...DEFAULT_CLINIC_BUSINESS_RULES,
