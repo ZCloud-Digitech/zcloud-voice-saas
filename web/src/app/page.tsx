@@ -100,8 +100,8 @@ export default function LandingPage() {
             <Link href="/app" className="btn btn-primary btn-lg" style={{ padding: '14px 28px', fontSize: '15px' }}>
               Launch Client Portal <ArrowRight size={16} />
             </Link>
-            <Link href="/admin" className="btn btn-secondary btn-lg" style={{ padding: '14px 28px', fontSize: '15px' }}>
-              Platform Admin Console
+            <Link href="/auth/signup" className="btn btn-secondary btn-lg" style={{ padding: '14px 28px', fontSize: '15px' }}>
+              Create a business account
             </Link>
           </div>
         </div>
@@ -169,35 +169,6 @@ export default function LandingPage() {
           </div>
         </div>
 
-        {/* Demo Credentials Helper Box */}
-        <div style={{
-          background: 'rgba(15, 22, 36, 0.9)',
-          border: '1px solid var(--border-default)',
-          borderRadius: 'var(--radius-lg)',
-          padding: '24px 32px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '24px',
-          boxShadow: 'var(--shadow-md)'
-        }}>
-          <div>
-            <div style={{ fontWeight: 600, fontSize: '15px', color: '#fff', marginBottom: '4px' }}>
-              Quick Evaluation & Verification Credentials
-            </div>
-            <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
-              Explore the live system using seeded test accounts for both platform administrators and isolated client tenants.
-            </div>
-          </div>
-          <div style={{ display: 'flex', gap: '12px' }}>
-            <Link href="/auth/login?email=admin@zcallagent.ai" className="btn btn-secondary btn-sm">
-              Login as Super Admin
-            </Link>
-            <Link href="/auth/login?email=owner@apexdental.com" className="btn btn-primary btn-sm">
-              Login as Tenant Owner
-            </Link>
-          </div>
-        </div>
       </main>
 
       {/* Footer */}

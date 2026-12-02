@@ -52,7 +52,8 @@ export async function getSession(): Promise<AuthSession | null> {
 
 export function createSessionCookieHeader(token: string): string {
   const maxAge = 72 * 60 * 60; // 3 days
-  return `${AUTH_COOKIE_NAME}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`;
+  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  return `${AUTH_COOKIE_NAME}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`;
 }
 
 export function clearSessionCookieHeader(): string {

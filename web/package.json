@@ -27,6 +27,7 @@
     "test:analysis": "tsx --env-file=.env src/test/call-analysis.test.ts",
     "test:hardening": "tsx --env-file=.env src/test/production-hardening.test.ts",
     "test:rls": "tsx --env-file=.env src/test/rls-all-tables.test.ts",
+    "test:auth": "tsx --env-file=.env src/test/auth-portal.test.ts",
     "db:setup-app-role": "tsx scripts/setup-app-role.ts",
     "db:check-role": "tsx scripts/check-db-role.ts",
     "cron:call-analysis": "tsx scripts/call-analysis-cron.ts --loop"

@@ -100,9 +100,10 @@ model TenantSetting {
 model User {
   id           String   @id @default(cuid())
   email        String   @unique
-  passwordHash String
+  passwordHash String   // Google-only accounts get an unusable random hash
   name         String
   avatarUrl    String?
+  googleSubject String? @unique // Google account id ("sub"), set on first Google sign-in
   status       String   @default("ACTIVE") // ACTIVE, INVITED, SUSPENDED
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt

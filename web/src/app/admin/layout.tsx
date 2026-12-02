@@ -29,18 +29,18 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       .then((res) => res.json())
       .then((data) => {
         if (!data.success || !data.data?.session?.isPlatformUser) {
-          router.push('/auth/login?tab=admin');
+          router.push('/hq-admin/login');
         } else {
           setSession(data.data.session);
         }
       })
-      .catch(() => router.push('/auth/login?tab=admin'))
+      .catch(() => router.push('/hq-admin/login'))
       .finally(() => setLoading(false));
   }, [router]);
 
   const handleLogout = async () => {
     await fetch('/api/auth/logout', { method: 'POST' });
-    router.push('/auth/login');
+    router.push('/hq-admin/login');
   };
 
   if (loading) {
