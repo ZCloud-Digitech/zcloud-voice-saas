@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef, use } from 'react';
-import { Room, RoomEvent, Track } from 'livekit-client';
+import { LogLevel, LoggerNames, Room, RoomEvent, Track, setLogLevel } from 'livekit-client';
 import Link from 'next/link';
 import {
   Mic,
@@ -46,7 +46,70 @@ export default function AgentTestWorkbenchPage({
   const [savingCall, setSavingCall] = useState(false);
   const timerRef = useRef<any>(null);
   const roomRef = useRef<Room | null>(null);
+  const disconnectingRef = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  const setLiveKitLogLevel = (level: LogLevel) => {
+    setLogLevel(level, LoggerNames.Default);
+    setLogLevel(level, LoggerNames.Room);
+    setLogLevel(level, LoggerNames.Engine);
+    setLogLevel(level, LoggerNames.PCManager);
+    setLogLevel(level, LoggerNames.PCTransport);
+  };
+
+  const isExpectedDisconnectError = (err: unknown): boolean => {
+    const msg = err instanceof Error ? err.message : String(err ?? '');
+    return (
+      disconnectingRef.current ||
+      /User-Initiated Abort|ConnectionError|AbortError|closed unexpectedly/i.test(msg)
+    );
+  };
+
+  const cleanupRoom = async (targetRoom?: Room | null) => {
+    const room = targetRoom ?? roomRef.current;
+    disconnectingRef.current = true;
+    if (room === roomRef.current) {
+      roomRef.current = null;
+    }
+
+    if (room) {
+      // Silence expected RTCDataChannel "User-Initiated Abort" / close logs during manual teardown
+      // so Next.js 15 dev overlay does not treat clean disconnects as runtime errors.
+      setLiveKitLogLevel(LogLevel.silent);
+      try {
+        room.removeAllListeners();
+        for (const pub of room.localParticipant.trackPublications.values()) {
+          pub.track?.stop();
+        }
+        for (const participant of room.remoteParticipants.values()) {
+          for (const pub of participant.trackPublications.values()) {
+            pub.track?.detach();
+          }
+        }
+        await room.disconnect(true);
+      } catch (err) {
+        if (!isExpectedDisconnectError(err)) {
+          console.warn('LiveKit disconnect error:', err);
+        }
+      } finally {
+        setLiveKitLogLevel(LogLevel.warn);
+      }
+    }
+
+    if (typeof document !== 'undefined') {
+      const oldAudio = document.getElementById('livekit-agent-remote-audio');
+      if (oldAudio) oldAudio.remove();
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      void cleanupRoom(roomRef.current);
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
 
   useEffect(() => {
     fetch(`/api/app/agents/${agentId}`)
@@ -75,6 +138,12 @@ export default function AgentTestWorkbenchPage({
 
   const startSession = async () => {
     try {
+      if (roomRef.current) {
+        await cleanupRoom(roomRef.current);
+      }
+      disconnectingRef.current = false;
+      setLiveKitLogLevel(LogLevel.warn);
+
       const res = await fetch(`/api/app/agents/${agentId}/livekit-token`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -165,21 +234,14 @@ export default function AgentTestWorkbenchPage({
         console.warn('Microphone unavailable or permission denied:', micErr);
       }
     } catch (err: any) {
-      alert(err.message);
+      if (!isExpectedDisconnectError(err)) {
+        alert(err.message);
+      }
     }
   };
 
   const endSession = async () => {
-    if (roomRef.current) {
-      try {
-        await roomRef.current.disconnect();
-      } catch (err) {
-        console.warn('LiveKit disconnect error:', err);
-      }
-      roomRef.current = null;
-    }
-    const oldAudio = document.getElementById('livekit-agent-remote-audio');
-    if (oldAudio) oldAudio.remove();
+    await cleanupRoom(roomRef.current);
     setSessionActive(false);
     setMicActive(false);
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
