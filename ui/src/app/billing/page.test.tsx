@@ -60,7 +60,7 @@ describe("self-hosted billing connection", () => {
     it.each(["missing", "invalid"] as const)("offers setup instead of a zero balance or checkout when the key is %s", status => {
         mocks.dograh.status = status;
         render(<BillingPage />);
-        expect(screen.getByRole("link", { name: status === "invalid" ? "Reconnect Dograh account" : "Connect Dograh account" }).getAttribute("href"))
+        expect(screen.getByRole("link", { name: status === "invalid" ? "Reconnect Z Cloud Voice account" : "Connect Z Cloud Voice account" }).getAttribute("href"))
             .toBe("/model-configurations");
         expect(screen.getByRole("link", { name: "Manage provider keys" }).getAttribute("href"))
             .toBe("/provider-connections");
@@ -88,7 +88,7 @@ describe("self-hosted billing connection", () => {
         expect(await screen.findByRole("button", { name: "Add Credits" })).toBeDefined();
         expect(mocks.dograh.refresh).toHaveBeenCalledOnce();
         expect(mocks.getCredits).toHaveBeenCalled();
-        expect(screen.queryByRole("link", { name: "Connect Dograh account" })).toBeNull();
+        expect(screen.queryByRole("link", { name: "Connect Z Cloud Voice account" })).toBeNull();
     });
 
     it("withholds balance requests and checkout while a cached connection is revalidated", async () => {
@@ -107,7 +107,7 @@ describe("self-hosted billing connection", () => {
         mocks.dograh.isChecking = false;
         view.rerender(<BillingPage />);
         expect(screen.queryByRole("button", { name: "Add Credits" })).toBeNull();
-        expect(screen.getByRole("link", { name: "Reconnect Dograh account" })).toBeDefined();
+        expect(screen.getByRole("link", { name: "Reconnect Z Cloud Voice account" })).toBeDefined();
     });
 
     it("discards an in-flight balance when the connection becomes invalid", async () => {
@@ -120,7 +120,7 @@ describe("self-hosted billing connection", () => {
         await act(async () => resolveCredits(response));
         expect(screen.queryByText("Credits remaining")).toBeNull();
         expect(screen.queryByRole("button", { name: "Add Credits" })).toBeNull();
-        expect(screen.getByRole("link", { name: "Reconnect Dograh account" })).toBeDefined();
+        expect(screen.getByRole("link", { name: "Reconnect Z Cloud Voice account" })).toBeDefined();
     });
 
     it("keeps balance viewing available but asks to retry verification before checkout when status is unknown", async () => {
@@ -129,7 +129,7 @@ describe("self-hosted billing connection", () => {
         await screen.findByText("Credits remaining");
         expect(screen.getByRole("status").textContent).toContain("couldn't verify");
         expect(screen.queryByRole("button", { name: "Add Credits" })).toBeNull();
-        expect(screen.queryByRole("link", { name: "Connect Dograh account" })).toBeNull();
+        expect(screen.queryByRole("link", { name: "Connect Z Cloud Voice account" })).toBeNull();
     });
 
     it("offers checkout for a connected account with no remaining credits", async () => {

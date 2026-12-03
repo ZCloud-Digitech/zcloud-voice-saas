@@ -23,18 +23,16 @@ ENV VIRTUAL_ENV=/opt/venv \
 RUN python -m venv "$VIRTUAL_ENV"
 
 # Layer 1: API deps. Cache invalidates only when requirements.txt changes.
-RUN --mount=type=bind,source=api/requirements.txt,target=/tmp/req.txt \
-    --mount=type=cache,target=/root/.cache/uv \
-    uv pip install -r /tmp/req.txt
+COPY api/requirements.txt /tmp/req.txt
+RUN uv pip install --no-cache -r /tmp/req.txt
 
 # Layer 2: pipecat deps. Cache invalidates when pipecat source changes.
 # After installing pipecat, swap opencv-python (pulled by pipecat[webrtc]) for
 # opencv-python-headless. The non-headless build links against X11/Qt
 # (libxcb*); without those shared libs in the image, `import cv2` fails at
 # runtime.
-RUN --mount=type=bind,source=pipecat,target=/tmp/pipecat,rw \
-    --mount=type=cache,target=/root/.cache/uv \
-    uv pip install '/tmp/pipecat[cartesia,deepgram,openai,elevenlabs,groq,google,azure,sarvam,soundfile,silero,webrtc,speechmatics,openrouter,camb,mcp,inworld,smallest,aws-nova-sonic]' \
+COPY pipecat /tmp/pipecat
+RUN uv pip install --no-cache '/tmp/pipecat[cartesia,deepgram,openai,elevenlabs,groq,google,azure,sarvam,soundfile,silero,webrtc,speechmatics,openrouter,camb,mcp,inworld,smallest,aws-nova-sonic]' \
  && uv pip uninstall opencv-python \
  && uv pip install opencv-python-headless
 

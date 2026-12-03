@@ -4,7 +4,8 @@ import {
   AlertTriangle,
   ChevronRight,
   Copy,
-  ExternalLink,
+  CreditCard,
+  Lock,
   Pencil,
   Plus,
   RotateCcw,
@@ -18,6 +19,7 @@ import { toast } from "sonner";
 
 import {
   deleteTelephonyConfigurationApiV1OrganizationsTelephonyConfigsConfigIdDelete,
+  getBillingCreditsApiV1OrganizationsBillingCreditsGet,
   getTelephonyConfigurationByIdApiV1OrganizationsTelephonyConfigsConfigIdGet,
   listTelephonyConfigurationsApiV1OrganizationsTelephonyConfigsGet,
   reactivateTelephonyConfigurationApiV1OrganizationsTelephonyConfigsConfigIdReactivatePost,
@@ -41,7 +43,9 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useOrgConfig } from "@/context/OrgConfigContext";
 import { useTelephonyConfigWarnings } from "@/context/TelephonyConfigWarningsContext";
 import { detailFromError } from "@/lib/apiError";
 import { useAuth } from "@/lib/auth";
@@ -49,6 +53,7 @@ import { copyTextToClipboard } from "@/lib/clipboard";
 
 export default function TelephonyConfigurationsPage() {
   const { user, getAccessToken, loading: authLoading } = useAuth();
+  const { organizationPricing, loading: orgLoading } = useOrgConfig();
   const searchParams = useSearchParams();
   const {
     telnyxMissingWebhookPublicKeyCount,
@@ -57,6 +62,8 @@ export default function TelephonyConfigurationsPage() {
   } = useTelephonyConfigWarnings();
   const [items, setItems] = useState<TelephonyConfigurationListItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [billingChecked, setBillingChecked] = useState(false);
+  const [hasActiveCredits, setHasActiveCredits] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<TelephonyConfigurationDetail | null>(
     null,
@@ -65,8 +72,38 @@ export default function TelephonyConfigurationsPage() {
   const [deleteTarget, setDeleteTarget] =
     useState<TelephonyConfigurationListItem | null>(null);
 
+  const hasTelephonyAccess = Boolean(organizationPricing?.billing_enabled) || hasActiveCredits;
+
+  const checkBillingAccess = useCallback(async () => {
+    if (authLoading || orgLoading || !user) return;
+    if (organizationPricing?.billing_enabled) {
+      setHasActiveCredits(true);
+      setBillingChecked(true);
+      return;
+    }
+    try {
+      const res = await getBillingCreditsApiV1OrganizationsBillingCreditsGet({
+        query: { page: 1, limit: 1 },
+      });
+      const data = res.data;
+      const active = Boolean(data && ((data.remaining_credits ?? 0) > 0 || (data.total_quota ?? 0) > 0));
+      setHasActiveCredits(active);
+    } catch {
+      setHasActiveCredits(false);
+    } finally {
+      setBillingChecked(true);
+    }
+  }, [authLoading, orgLoading, user, organizationPricing?.billing_enabled]);
+
+  useEffect(() => {
+    checkBillingAccess();
+  }, [checkBillingAccess]);
+
   const fetchItems = useCallback(async () => {
-    if (authLoading || !user) return;
+    if (authLoading || !user || !billingChecked || !hasTelephonyAccess) {
+      if (billingChecked && !hasTelephonyAccess) setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const token = await getAccessToken();
@@ -80,7 +117,7 @@ export default function TelephonyConfigurationsPage() {
     } finally {
       setLoading(false);
     }
-  }, [authLoading, user, getAccessToken]);
+  }, [authLoading, user, billingChecked, hasTelephonyAccess, getAccessToken]);
 
   // After a save (create/update), webhook-verification warning state may have
   // changed — refresh the cached warning state so the page banner and nav badge
@@ -174,16 +211,7 @@ export default function TelephonyConfigurationsPage() {
 
   return (
     <>
-      <PageLayout title="Telephony configurations" description={<>Connect one or more telephony provider accounts. Each campaign uses one
-        configuration; inbound calls are routed to the right one by account ID.{" "}
-        <a
-          href="https://docs.dograh.com/integrations/telephony/overview"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-0.5 underline"
-        >
-          Learn more <ExternalLink className="h-3 w-3" />
-        </a></>}>
+      <PageLayout title="Telephony configurations" description="Connect one or more telephony provider accounts. Each campaign uses one configuration; inbound calls are routed to the right one by account ID.">
         {telnyxMissingWebhookPublicKeyCount > 0 && (
           <div className="rounded-md border border-amber-300 bg-amber-50 p-4 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
             <div className="flex items-start gap-3">
@@ -227,6 +255,34 @@ export default function TelephonyConfigurationsPage() {
           </div>
         )}
 
+        {(!billingChecked || orgLoading) ? (
+          <div className="space-y-4">
+            <Skeleton className="h-44 w-full" />
+          </div>
+        ) : !hasTelephonyAccess ? (
+          <Card>
+            <CardHeader>
+              <div className="flex items-center gap-2">
+                <Lock className="h-5 w-5 text-muted-foreground" />
+                <CardTitle>Billing required to access Telephony</CardTitle>
+              </div>
+              <CardDescription>
+                Telephony configurations, SIP trunks, and phone numbers are unlocked once billing is activated for your Z Cloud Voice organization.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <p className="text-sm text-muted-foreground">
+                Please complete your billing setup or add credits on the Billing page. Once billing is active, you will get full access to configure telephony providers.
+              </p>
+              <Button asChild>
+                <Link href="/billing">
+                  <CreditCard className="h-4 w-4 mr-2" />
+                  Go to Billing
+                </Link>
+              </Button>
+            </CardContent>
+          </Card>
+        ) : (
         <PageSection title="Your Configurations"
           description="Manage telephony provider accounts and their phone numbers."
           actions={<Button onClick={() => setCreateOpen(true)}><Plus className="h-4 w-4" />Add configuration</Button>}>
@@ -251,7 +307,9 @@ export default function TelephonyConfigurationsPage() {
                   >
                     <div className="flex flex-col gap-1 min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="font-medium truncate">{item.name}</span>
+                        <span className="font-medium truncate">
+                          {item.name === "Dograh Cloudonix SIP" ? "Z Cloud Voice SIP" : item.name}
+                        </span>
                         <Badge variant="secondary">{item.provider}</Badge>
                         {item.is_default_outbound && (
                           <Badge className="gap-1">
@@ -286,7 +344,7 @@ export default function TelephonyConfigurationsPage() {
                       )}
                       {!item.inactive && item.outbound_blocked_reason && (
                         <span className="text-sm text-amber-700 dark:text-amber-500">
-                          {item.outbound_blocked_reason}
+                          {item.outbound_blocked_reason.replaceAll("Dograh", "Z Cloud Voice")}
                         </span>
                       )}
                       <button
@@ -359,6 +417,7 @@ export default function TelephonyConfigurationsPage() {
             </div>
           )}
         </PageSection>
+        )}
       </PageLayout>
 
       <ConfigFormDialog

@@ -33,3 +33,6 @@ docs/superpowers/
 .gstack/
 .env
 .env.*
+
+.vercel
+.env*

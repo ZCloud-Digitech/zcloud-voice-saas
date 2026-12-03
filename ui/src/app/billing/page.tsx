@@ -265,15 +265,15 @@ export default function BillingPage() {
         return <PageLayout title="Billing" description="Credits, balance, and account usage for your organization." actions={refreshButton}>
             <Card>
                 <CardHeader>
-                    <CardTitle>{reconnect ? "Reconnect your Dograh account" : "Connect Dograh to use credits"}</CardTitle>
+                    <CardTitle>{reconnect ? "Reconnect your Z Cloud Voice account" : "Activate Z Cloud Voice Billing & Credits"}</CardTitle>
                     <CardDescription>{reconnect
-                        ? "Your Dograh Service Key is no longer valid. Reconnect your account or replace the key in Providers to view your balance and add credits."
-                        : "Connect a Dograh account to view your balance and add credits for Dograh-managed services."}</CardDescription>
+                        ? "Your Z Cloud Voice Service Key is no longer valid. Reconnect your ZCloud Digitech account or replace the key in Providers to view your balance and add credits."
+                        : "Connect your Z Cloud Voice account to view your credit balance, manage usage, and unlock managed voice services."}</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                    <p className="text-sm text-muted-foreground">If you use your own provider keys, those providers bill you directly.</p>
+                    <p className="text-sm text-muted-foreground">Powered by ZCloud Digitech. If you use your own provider keys (BYOK), those providers bill you directly.</p>
                     <div className="flex flex-wrap gap-2">
-                        <Button asChild><Link href="/model-configurations">{reconnect ? "Reconnect Dograh account" : "Connect Dograh account"}</Link></Button>
+                        <Button asChild><Link href="/model-configurations">{reconnect ? "Reconnect Z Cloud Voice account" : "Connect Z Cloud Voice account"}</Link></Button>
                         <Button variant="outline" asChild><Link href="/provider-connections">Manage provider keys</Link></Button>
                     </div>
                 </CardContent>
@@ -305,14 +305,14 @@ export default function BillingPage() {
                     </Button>
                 )}</>}>
             {isOssMode && dograh.status === "unknown" && (
-                <p role="status" className="rounded-lg border p-4 text-sm text-muted-foreground">We couldn&apos;t verify your Dograh connection. Refresh to check again before adding credits.</p>
+                <p role="status" className="rounded-lg border p-4 text-sm text-muted-foreground">We couldn&apos;t verify your Z Cloud Voice billing connection. Refresh to check again before adding credits.</p>
             )}
             {isOssMode && dograh.status === "connected" && (
                 <div className="flex gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-900/50 dark:bg-amber-950/30">
                     <Info className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-600 dark:text-amber-400" />
                     <div className="text-sm text-amber-900 dark:text-amber-200">
-                        <p className="font-medium">Credits for Dograh-managed models</p>
-                        <p className="mt-1">Add Credits opens Dograh checkout for the account connected to this installation. After payment, return here and refresh your balance. Connect models in <Link href="/model-configurations" className="font-medium underline underline-offset-2">Model Configurations</Link> if you have not already.</p>
+                        <p className="font-medium">Z Cloud Voice Managed Credits (ZCloud Digitech)</p>
+                        <p className="mt-1">Add Credits opens Z Cloud Voice checkout for your organization. After payment, return here and refresh your balance. Connect models in <Link href="/model-configurations" className="font-medium underline underline-offset-2">Model Configurations</Link> if you have not already.</p>
                     </div>
                 </div>
             )}
@@ -338,7 +338,7 @@ export default function BillingPage() {
                     </CardHeader>
                     <CardContent>
                         <p className="text-sm text-muted-foreground">
-                            {isOssMode ? "Usage for your configured Dograh Service Key" : "Total ledger debits"}
+                            {isOssMode ? "Usage for your Z Cloud Voice Service Key" : "Total ledger debits"}
                         </p>
                     </CardContent>
                 </Card>
