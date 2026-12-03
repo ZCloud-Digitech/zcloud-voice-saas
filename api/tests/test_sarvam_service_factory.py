@@ -317,3 +317,79 @@ class TestSarvamTTSServiceFactory:
         kwargs = mock_service.call_args.kwargs
         assert kwargs["settings"].model == "bulbul:v3"
         assert kwargs["settings"].voice == "shubh"
+
+
+class TestZCloudVoiceSarvamRealtimeSTT:
+    """saaras:v3-realtime (Tamil / Thanglish / English) uses Sarvam's realtime websocket."""
+
+    def test_realtime_model_is_offered_in_the_dropdown(self):
+        from api.services.configuration.registry import SarvamSTTConfiguration
+
+        schema = SarvamSTTConfiguration.model_json_schema()["properties"]
+        assert "saaras:v3-realtime" in schema["model"]["examples"]
+        languages = schema["language"]["model_options"]["saaras:v3-realtime"]
+        assert {"ta-IN", "en-IN", "unknown"} <= set(languages)
+
+    @pytest.mark.parametrize(
+        "input_language,expected_language",
+        [("unknown", None), ("ta-IN", Language.TA_IN), ("en-IN", Language.EN_IN)],
+    )
+    def test_realtime_model_creates_the_realtime_service(self, input_language, expected_language):
+        user_config = SimpleNamespace(
+            stt=SimpleNamespace(
+                provider=ServiceProviders.SARVAM.value,
+                model="saaras:v3-realtime",
+                api_key="test-key",
+                language=input_language,
+            )
+        )
+        audio_config = AudioConfig(transport_in_sample_rate=16000, transport_out_sample_rate=16000)
+        with patch("api.services.pipecat.service_factory.SarvamRealtimeSTTService") as realtime, patch(
+            "api.services.pipecat.service_factory.SarvamSTTService"
+        ) as regular:
+            create_stt_service(user_config, audio_config)
+
+        assert regular.call_count == 0
+        kwargs = realtime.call_args.kwargs
+        assert kwargs["api_key"] == "test-key"
+        assert kwargs["settings"].model == "saaras:v3-realtime"
+        assert kwargs["settings"].language == expected_language
+        assert kwargs["sample_rate"] == 16000
+
+    def test_real_realtime_service_instantiates(self):
+        user_config = SimpleNamespace(
+            stt=SimpleNamespace(
+                provider=ServiceProviders.SARVAM.value,
+                model="saaras:v3-realtime",
+                api_key="test-key",
+                language="ta-IN",
+            )
+        )
+        audio_config = AudioConfig(transport_in_sample_rate=16000, transport_out_sample_rate=16000)
+        service = create_stt_service(user_config, audio_config)
+        assert type(service).__name__ == "SarvamRealtimeSTTService"
+
+    def test_non_realtime_models_keep_the_regular_service(self):
+        user_config = SimpleNamespace(
+            stt=SimpleNamespace(
+                provider=ServiceProviders.SARVAM.value,
+                model="saarika:v2.5",
+                api_key="test-key",
+                language="ta-IN",
+            )
+        )
+        audio_config = AudioConfig(transport_in_sample_rate=16000, transport_out_sample_rate=16000)
+        with patch("api.services.pipecat.service_factory.SarvamRealtimeSTTService") as realtime, patch(
+            "api.services.pipecat.service_factory.SarvamSTTService"
+        ) as regular:
+            create_stt_service(user_config, audio_config)
+        assert realtime.call_count == 0 and regular.call_count == 1
+
+
+def test_google_ai_studio_defaults_to_gemini_3_5_flash_lite():
+    from api.services.configuration.registry import GoogleLLMService
+
+    config = GoogleLLMService(api_key="test-key")
+    assert config.model == "gemini-3.5-flash-lite"
+    examples = GoogleLLMService.model_json_schema()["properties"]["model"]["examples"]
+    assert "gemini-3.5-flash-lite" in examples

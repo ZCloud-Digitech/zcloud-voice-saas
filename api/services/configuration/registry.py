@@ -597,7 +597,8 @@ class GoogleLLMService(BaseChatLLMConfiguration):
     temperature: float | None = temperature_field("google", 0.1)
     provider: Literal[ServiceProviders.GOOGLE] = ServiceProviders.GOOGLE
     model: str = Field(
-        default="gemini-3.5-flash",
+        # Z Cloud Voice default: lowest-cost current Gemini tier for voice turns.
+        default="gemini-3.5-flash-lite",
         description="Gemini model on Google AI Studio (not Vertex).",
         json_schema_extra={"examples": GOOGLE_MODELS, "allow_custom_input": True},
     )
@@ -2377,7 +2378,9 @@ class SarvamSTTConfiguration(BaseSTTConfiguration):
         default="saarika:v2.5",
         description=(
             "Sarvam STT model. saarika:v2.5 transcribes in the spoken language; "
-            "saaras:v3 is the recommended model with flexible output modes."
+            "saaras:v3 is the recommended model with flexible output modes; "
+            "saaras:v3-realtime streams over Sarvam's realtime websocket "
+            "(lowest latency, Tamil/Thanglish/English with unknown = auto-detect)."
         ),
         json_schema_extra={"examples": SARVAM_STT_MODELS},
     )
@@ -2391,6 +2394,7 @@ class SarvamSTTConfiguration(BaseSTTConfiguration):
             "model_options": {
                 "saarika:v2.5": SARVAM_STT_LANGUAGES_V25,
                 "saaras:v3": SARVAM_STT_LANGUAGES_V3,
+                "saaras:v3-realtime": SARVAM_STT_LANGUAGES_V25,
             },
         },
     )

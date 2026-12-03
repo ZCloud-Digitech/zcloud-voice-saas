@@ -23,6 +23,7 @@ from api.services.configuration.options import (
     GOOGLE_VERTEX_DEFAULT_LOCATION,
     GOOGLE_VERTEX_REALTIME_DEFAULT_LOCATION,
 )
+from api.services.configuration.options.sarvam import SARVAM_REALTIME_STT_MODELS
 from api.services.configuration.registry import (
     ATLASCLOUD_API_BASE_URL,
     ELEVENLABS_DIALOGUE_TTS_MODEL_PATTERN,
@@ -134,7 +135,12 @@ from pipecat.services.openrouter.llm import OpenRouterLLMSettings
 from pipecat.services.rime.tts import RimeTTSService, RimeTTSSettings
 from pipecat.services.sarvam.llm import SarvamLLMService as BaseSarvamLLMService
 from pipecat.services.sarvam.llm import SarvamLLMSettings
-from pipecat.services.sarvam.stt import SarvamSTTService, SarvamSTTSettings
+from pipecat.services.sarvam.stt import (
+    SarvamRealtimeSTTService,
+    SarvamRealtimeSTTSettings,
+    SarvamSTTService,
+    SarvamSTTSettings,
+)
 from pipecat.services.sarvam.tts import SarvamTTSService, SarvamTTSSettings
 from pipecat.services.smallest.stt import SmallestSTTService, SmallestSTTSettings
 from pipecat.services.smallest.tts import SmallestTTSService, SmallestTTSSettings
@@ -782,6 +788,19 @@ def create_stt_service(
                 **configurable_settings,
             ),
             keyterms=keyterms,
+            sample_rate=audio_config.transport_in_sample_rate,
+        )
+    elif (
+        user_config.stt.provider == ServiceProviders.SARVAM.value
+        and user_config.stt.model in SARVAM_REALTIME_STT_MODELS
+    ):
+        # saaras:v3-realtime: Sarvam's realtime websocket with server-side VAD endpointing.
+        return SarvamRealtimeSTTService(
+            api_key=user_config.stt.api_key,
+            settings=SarvamRealtimeSTTSettings(
+                model=user_config.stt.model,
+                **configurable_settings,
+            ),
             sample_rate=audio_config.transport_in_sample_rate,
         )
     elif user_config.stt.provider == ServiceProviders.SARVAM.value:

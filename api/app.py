@@ -115,8 +115,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="Dograh API",
-    description="API for the Dograh app",
+    title="Z Cloud Voice API",
+    description="API for Z Cloud Voice by ZCloud Digitech (built on the open-source Dograh platform, BSD-2-Clause)",
     version="1.0.0",
     openapi_url=f"{API_PREFIX}/openapi.json",
     lifespan=lifespan,

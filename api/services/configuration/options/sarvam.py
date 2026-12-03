@@ -279,7 +279,10 @@ SARVAM_LANGUAGES = (
     "ta-IN",
     "te-IN",
 )
-SARVAM_STT_MODELS = ("saarika:v2.5", "saaras:v3")
+# saaras:v3-realtime streams over Sarvam's realtime websocket (beta access on the
+# Sarvam account); the other two use the regular streaming STT service.
+SARVAM_STT_MODELS = ("saarika:v2.5", "saaras:v3", "saaras:v3-realtime")
+SARVAM_REALTIME_STT_MODELS = ("saaras:v3-realtime",)
 # saarika:v2.5 language codes (unknown = auto-detect)
 SARVAM_STT_LANGUAGES_V25 = (
     "unknown",

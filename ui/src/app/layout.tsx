@@ -34,8 +34,23 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Dograh",
-  description: "Open Source Voice Assistant Workflow Builder",
+  title: {
+    default: "Z Cloud Voice",
+    template: "%s | Z Cloud Voice",
+  },
+  description:
+    "Z Cloud Voice by ZCloud Digitech: AI voice agents for phone and web in Tamil, Thanglish and English.",
+  applicationName: "Z Cloud Voice",
+  authors: [{ name: "ZCloud Digitech" }],
+  creator: "ZCloud Digitech",
+  publisher: "ZCloud Digitech",
+  openGraph: {
+    title: "Z Cloud Voice",
+    description: "AI voice agents for phone and web in Tamil, Thanglish and English.",
+    siteName: "Z Cloud Voice",
+    type: "website",
+  },
+  twitter: { card: "summary", title: "Z Cloud Voice" },
 };
 
 export default function RootLayout({
