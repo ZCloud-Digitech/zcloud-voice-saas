@@ -445,6 +445,44 @@ def needs_complex_model(chat_ctx: ChatContext, tools: Optional[Sequence[Any]]) -
     return bool(_TOOL_INTENT_RE.search(text))
 
 
+GEMINI_FALLBACK_MODELS = ("gemini-2.5-flash", "gemini-2.0-flash")
+
+
+def _build_gemini_with_fallback(primary_model: str, **gem_kwargs: Any) -> llm.LLM:
+    """Builds a Gemini LLM wrapped in FallbackAdapter so 404/503 model errors fall back automatically."""
+    ordered_models: list[str] = []
+    for candidate in (primary_model, *GEMINI_FALLBACK_MODELS):
+        if candidate and candidate not in ordered_models:
+            ordered_models.append(candidate)
+
+    instances: list[llm.LLM] = [google.LLM(model=m, **gem_kwargs) for m in ordered_models]
+    if len(instances) == 1:
+        return instances[0]
+
+    adapter = FallbackAdapter(
+        instances,
+        attempt_timeout=8.0,
+        max_retry_per_llm=0,
+        sticky=False,
+    )
+
+    def _on_availability(ev: Any) -> None:
+        failed_llm = getattr(ev, "llm", None)
+        avail = getattr(ev, "available", True)
+        failed_name = getattr(failed_llm, "model", "unknown")
+        if not avail:
+            logger.warning(
+                "Gemini model '%s' unavailable/errored; falling back to next verified model (next=%s)",
+                failed_name,
+                adapter.model,
+            )
+        else:
+            logger.info("Gemini model '%s' recovered and is available again", failed_name)
+
+    adapter.on("llm_availability_changed", _on_availability)
+    return adapter
+
+
 class TieredGeminiLLM(llm.LLM):
     """Gemini Flash-Lite for ordinary turns, Gemini 3.8 Flash for complex tool-calling turns."""
 
@@ -600,12 +638,13 @@ def create_llm_provider(
         gem_kwargs: dict[str, Any] = {"api_key": eff_key}
         if temperature is not None:
             gem_kwargs["temperature"] = temperature
-        fast_llm = google.LLM(model=text_model, **gem_kwargs)
+        fast_llm = _build_gemini_with_fallback(text_model, **gem_kwargs)
         if strong_model == text_model:
             logger.info("Initializing CLOUD_AI LLM provider: Google Gemini (model=%s)", text_model)
             return fast_llm
+        strong_llm = _build_gemini_with_fallback(strong_model, **gem_kwargs)
         logger.info("Initializing CLOUD_AI tiered LLM: primary=%s, complex/tool turns=%s", text_model, strong_model)
-        return TieredGeminiLLM(fast=fast_llm, strong=google.LLM(model=strong_model, **gem_kwargs))
+        return TieredGeminiLLM(fast=fast_llm, strong=strong_llm)
 
     # 3. Hybrid AI (Ollama primary with Gemini fallback)
     eff_ollama_model = model if model and not model.startswith("gemini") else "qwen3:4b"

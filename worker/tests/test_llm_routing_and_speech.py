@@ -118,3 +118,14 @@ def test_missing_sarvam_key_raises_instead_of_silently_degrading(monkeypatch):
     monkeypatch.delenv("SARVAM_API_KEY", raising=False)
     with pytest.raises(SpeechConfigError):
         build_speech_stack(provider="sarvam", voice_language="ta-IN", voice_id=None, sarvam_api_key=None)
+
+
+def test_gemini_provider_includes_verified_fallback_models():
+    from livekit.agents.llm.fallback_adapter import FallbackAdapter
+
+    llm = create_llm_provider(ai_mode="CLOUD_AI", model="gemini-3.5-flash-lite", complex_model="gemini-3.8-flash", api_key="k")
+    assert isinstance(llm, TieredGeminiLLM)
+    assert isinstance(llm.fast, FallbackAdapter)
+    assert isinstance(llm.strong, FallbackAdapter)
+    assert [inst.model for inst in llm.fast._llm_instances] == ["gemini-3.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash"]
+    assert [inst.model for inst in llm.strong._llm_instances] == ["gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.0-flash"]

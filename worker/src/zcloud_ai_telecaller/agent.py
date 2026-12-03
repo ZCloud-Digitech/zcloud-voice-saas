@@ -758,7 +758,10 @@ async def entrypoint(ctx: JobContext) -> None:
             "toolResult": tool_result,
             "timestamp": datetime.datetime.now().strftime("%I:%M:%S %p"),
         })
-        await session.say(message)
+        try:
+            await session.say(message)
+        except Exception as say_err:
+            logger.error("Failed to synthesize/play speech in room %s: %s", ctx.room.name, say_err)
 
     async def guard_turn(user_input: str) -> bool:
         """Runs on EVERY user turn (spoken or typed) BEFORE the LLM: resets the tool-loop counter,
@@ -903,7 +906,15 @@ async def entrypoint(ctx: JobContext) -> None:
     @session.on("error")
     def on_session_error(ev) -> None:
         err = getattr(ev, "error", ev)
-        logger.error("Session error occurred in room %s: %s", ctx.room.name, err)
+        source = getattr(ev, "source", None)
+        recoverable = getattr(err, "recoverable", True)
+        logger.error(
+            "Session error occurred in room %s (source=%s, recoverable=%s): %s",
+            ctx.room.name,
+            type(source).__name__ if source else "unknown",
+            recoverable,
+            err,
+        )
         err_str = str(err).lower()
         if "429" in err_str or "resource_exhausted" in err_str or "quota" in err_str:
             logger.warning("Session caught 429 rate limit. Broadcasting fallback.")
@@ -912,6 +923,11 @@ async def entrypoint(ctx: JobContext) -> None:
                 f"I apologize, our automated clinic assistant is experiencing unusually high call volume. "
                 f"Please hold for our front desk, or contact our reception directly at {clinic_phone}."
             )
+            if accumulator:
+                accumulator.add_transcript(speaker="AGENT", message=fallback_msg)
+            asyncio.create_task(broadcast_speech_and_data(fallback_msg))
+        elif not recoverable or "404" in err_str or "not_found" in err_str or "503" in err_str:
+            fallback_msg = "I apologize, I encountered a temporary connection issue. Could you please repeat that?"
             if accumulator:
                 accumulator.add_transcript(speaker="AGENT", message=fallback_msg)
             asyncio.create_task(broadcast_speech_and_data(fallback_msg))
