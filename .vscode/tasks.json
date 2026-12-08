@@ -1,0 +1,47 @@
+{
+    // "Set up this checkout" auto-runs when a checkout or worktree folder is
+    // opened (runOptions.runOn: folderOpen). The first time, VS Code asks to
+    // "Allow Automatic Tasks in Folder" (or set task.allowAutomaticTasks: "on"
+    // in User settings to skip the prompt).
+    //
+    // It runs `uv run scripts/dev.py setup`. That is idempotent and takes seconds
+    // once the checkout is set up. It gives each worktree its own database,
+    // Redis index, bucket and ports, and writes them into api/.env and ui/.env,
+    // which the configurations in launch.json read. Env files copied in from
+    // another checkout (git.worktreeIncludeFiles) are detected and re-derived.
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Set up this checkout",
+            "type": "shell",
+            "command": "uv run scripts/dev.py setup",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "reveal": "silent",
+                "panel": "dedicated"
+            },
+            "runOptions": {
+                "runOn": "folderOpen"
+            },
+            "problemMatcher": []
+        },
+        {
+            // Manual: Tasks: Run Task -> "Start Dograh". Streams every process's
+            // logs into the terminal; Ctrl-C stops.
+            "label": "Start Dograh",
+            "type": "shell",
+            "command": "uv run scripts/dev.py up",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "isBackground": true,
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated"
+            },
+            "problemMatcher": []
+        }
+    ]
+}

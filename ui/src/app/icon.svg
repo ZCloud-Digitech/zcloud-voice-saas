@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Z Cloud Voice">
+  <defs><linearGradient id="zc" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2563EB"/><stop offset="1" stop-color="#06B6D4"/></linearGradient></defs>
+  <rect width="64" height="64" rx="14" fill="url(#zc)"/>
+  <path d="M19 18h26v5L27 41h18v5H19v-5l18-18H19z" fill="#ffffff"/>
+  <path d="M47 30c2 2 2 6 0 8M51 27c4 4 4 10 0 14" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" fill="none" opacity="0.9"/>
+</svg>

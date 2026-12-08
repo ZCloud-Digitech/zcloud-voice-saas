@@ -1,0 +1,5 @@
+[project]
+name = "zcloud-voice-api"
+version = "1.53.0"
+description = "Backend API for Z Cloud Voice AI platform"
+requires-python = ">=3.13,<3.14"
