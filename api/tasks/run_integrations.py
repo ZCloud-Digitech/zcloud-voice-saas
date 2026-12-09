@@ -202,6 +202,9 @@ async def run_integrations_post_workflow_run(_ctx, workflow_run_id: int):
         # FIXME: If an org removes langfuse credentials during an exisitng deployment
         # we should unregister an existing langfuse credentials for that org.
         set_current_org_id(organization_id)
+        from api.services.phase5.crm_sync import after_call as _phase5_after_call
+
+        await _phase5_after_call(workflow_run, organization_id)
         langfuse_config = await db_client.get_configuration_value(
             organization_id,
             OrganizationConfigurationKey.LANGFUSE_CREDENTIALS.value,

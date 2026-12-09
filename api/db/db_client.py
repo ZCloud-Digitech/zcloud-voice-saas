@@ -6,6 +6,7 @@ from api.db.embed_token_client import EmbedTokenClient
 from api.db.folder_client import FolderClient
 from api.db.billing_client import BillingClient
 from api.db.demo_patterns_client import DemoPatternsClient
+from api.db.developer_client import DeveloperClient
 from api.db.hq_client import HqClient
 from api.db.integration_client import IntegrationClient
 from api.db.knowledge_base_client import KnowledgeBaseClient
@@ -50,6 +51,7 @@ class DBClient(
     ReportsClient,
     APIKeyClient,
     ZCloudKeyClient,
+    DeveloperClient,
     EmbedTokenClient,
     AgentTriggerClient,
     WebhookCredentialClient,

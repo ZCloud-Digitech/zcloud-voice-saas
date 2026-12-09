@@ -1948,3 +1948,71 @@ class DemoTrainingPatternModel(Base):
     avg_words_per_turn = Column(Float, nullable=False)
     voice_gender = Column(String(12), nullable=False)
     grounded_ratio = Column(Float, nullable=False)
+
+
+# --- Phase 5: developer portal, CRM/ERP vault, human escalations --------------------------
+
+
+class ClientApiKeyModel(Base):
+    """Scoped public ``zc_live_`` key created by a client in the developer portal."""
+
+    __tablename__ = "client_api_keys"
+
+    id = Column(Integer, primary_key=True, index=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String, nullable=False)
+    key_hash = Column(String, nullable=False, unique=True, index=True)
+    key_prefix = Column(String, nullable=False)
+    scopes = Column(JSON, nullable=False, default=list)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    last_used_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+    revoked_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class OrgWebhookEndpointModel(Base):
+    """Outbound webhook subscription (call.completed, lead.captured, human.escalated)."""
+
+    __tablename__ = "org_webhook_endpoints"
+
+    id = Column(Integer, primary_key=True, index=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
+    url = Column(String, nullable=False)
+    events = Column(JSON, nullable=False, default=list)
+    secret = Column(String, nullable=False)
+    is_active = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+
+
+class CrmIntegrationModel(Base):
+    """CRM / ERP connection. ``encrypted_credentials`` is AES-256-GCM ciphertext (see services/vault)."""
+
+    __tablename__ = "crm_integrations"
+
+    id = Column(Integer, primary_key=True, index=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
+    provider = Column(String(32), nullable=False)  # zoho | hubspot | odoo | custom
+    name = Column(String, nullable=False)
+    endpoint_url = Column(String, nullable=True)
+    encrypted_credentials = Column(Text, nullable=False)
+    field_mapping = Column(JSON, nullable=False, default=dict)
+    sync_on_outcomes = Column(JSON, nullable=False, default=list)
+    is_active = Column(Boolean, nullable=False, default=True)
+    last_synced_at = Column(DateTime(timezone=True), nullable=True)
+    last_error = Column(String, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+
+
+class HumanEscalationModel(Base):
+    """A call handed to a human, with its Root-Cause Brief (shown as a dashboard alert)."""
+
+    __tablename__ = "human_escalations"
+
+    id = Column(Integer, primary_key=True, index=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
+    workflow_run_id = Column(Integer, nullable=True)
+    trigger = Column(String(32), nullable=False)
+    brief = Column(JSON, nullable=False, default=dict)
+    delivery = Column(JSON, nullable=False, default=dict)
+    acknowledged_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True)

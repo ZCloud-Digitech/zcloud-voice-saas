@@ -1,6 +1,7 @@
 import {
   AudioLines,
   CircleDollarSign,
+  Code2,
   Database,
   FileText,
   Home,
@@ -10,6 +11,7 @@ import {
   Plug,
   ShieldCheck,
   TrendingUp,
+  Unplug,
   Wallet,
   Workflow,
   Wrench,
@@ -80,6 +82,21 @@ export const NAV_SECTIONS: SidebarNavSection[] = [
         title: "Recordings",
         url: "/recordings",
         icon: AudioLines,
+      },
+      {
+        title: "Call Setup",
+        url: "/settings/telephony",
+        icon: Phone,
+      },
+      {
+        title: "Integrations",
+        url: "/integrations",
+        icon: Unplug,
+      },
+      {
+        title: "Developers",
+        url: "/developers",
+        icon: Code2,
       },
     ],
   },

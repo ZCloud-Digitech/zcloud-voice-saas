@@ -375,3 +375,9 @@ DEMO_MALE_VOICES = os.getenv("DEMO_MALE_VOICES", "shubh,aditya,rahul")
 DEMO_LLM_API_KEY = os.getenv("DEMO_LLM_API_KEY", "") or FALLBACK_GEMINI_API_KEY
 DEMO_LLM_MODEL = os.getenv("DEMO_LLM_MODEL", "gemini-3.5-flash-lite")
 DEMO_TELEPHONY_CONFIG_ID = os.getenv("DEMO_TELEPHONY_CONFIG_ID", "")  # outbound carrier config (Plivo/Vobiz/Twilio)
+
+# --- Phase 5: encrypted CRM/ERP vault + Firebase hybrid hooks ---
+# 32-byte key, base64 or hex (openssl rand -base64 32). Required to store CRM credentials.
+VAULT_ENCRYPTION_KEY = os.getenv("VAULT_ENCRYPTION_KEY", "")
+# Service-account JSON (raw or file path). Unset = Firebase SMS fallback / FCM push are disabled.
+FIREBASE_SERVICE_ACCOUNT_JSON = os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON", "")

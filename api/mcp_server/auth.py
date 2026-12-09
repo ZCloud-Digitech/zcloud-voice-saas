@@ -43,7 +43,7 @@ async def authenticate_mcp_request() -> UserModel:
             status_code=401,
             detail="Missing API key — send X-API-Key or Authorization: Bearer <key>",
         )
-    user = await _handle_api_key_auth(api_key)
+    user = await _resolve_mcp_user(api_key)
 
     _stamp_identity(user)
     return user
@@ -62,3 +62,22 @@ def _stamp_identity(user: UserModel) -> None:
         span.set_attribute("mcp.org_id", str(org_id))
         span.set_attribute("mcp.user_id", str(user.id))
         span.set_attribute("user.id", str(user.id))
+
+
+async def _resolve_mcp_user(api_key: str) -> UserModel:
+    """Scoped client keys (``zc_live_``) need ``agents:read``; anything else uses the legacy key flow."""
+    from api.db import db_client
+    from api.utils.api_key import hash_api_key, is_zcloud_key
+
+    if not is_zcloud_key(api_key):
+        return await _handle_api_key_auth(api_key)
+    key = await db_client.client_key_validate(hash_api_key(api_key))
+    if not key:
+        raise HTTPException(status_code=401, detail="Invalid or revoked API key")
+    if "agents:read" not in key["scopes"]:
+        raise HTTPException(status_code=403, detail="API key lacks the agents:read scope")
+    user = await db_client.get_user_by_id(key["created_by"]) if key["created_by"] else None
+    if not user:
+        raise HTTPException(status_code=401, detail="API key owner not found")
+    user.selected_organization_id = key["organization_id"]
+    return user

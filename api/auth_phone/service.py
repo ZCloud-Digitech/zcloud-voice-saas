@@ -12,6 +12,7 @@ from loguru import logger
 
 from api import constants
 from api.auth_phone import whatsapp
+from api.services.phase5 import firebase_adapter
 from api.db import db_client
 
 OTP_TTL = timedelta(minutes=10)
@@ -47,11 +48,22 @@ def _hash_code(phone: str, purpose: str, code: str) -> str:
     return hmac.new(constants.OSS_JWT_SECRET.encode(), f"{phone}|{purpose}|{code}".encode(), hashlib.sha256).hexdigest()
 
 
+async def _deliver_code(phone: str, code: str) -> bool:
+    """WhatsApp first; Firebase SMS fallback when WhatsApp is not configured or fails."""
+    if whatsapp.is_configured():
+        try:
+            await whatsapp.send_otp(phone, code)
+            return True
+        except whatsapp.WhatsAppError as exc:
+            logger.warning("WhatsApp OTP delivery failed: {}", exc)
+    return await firebase_adapter.send_sms_otp(phone, code)
+
+
 async def request_otp(phone_raw: str, purpose: str, *, user_id: int | None = None) -> str:
     """Issue and send a code. Returns the message to show the user (always truthful about what happened)."""
     if purpose not in PURPOSES:
         raise PhoneAuthError("Unknown purpose")
-    if not whatsapp.is_configured():
+    if not whatsapp.is_configured() and not firebase_adapter.sms_enabled():
         raise PhoneAuthError(NOT_CONFIGURED, 503)
     phone = normalize_phone(phone_raw)
     now = datetime.now(UTC)
@@ -79,12 +91,9 @@ async def request_otp(phone_raw: str, purpose: str, *, user_id: int | None = Non
         phone=phone, purpose=purpose, user_id=target_user, code_hash=_hash_code(phone, purpose, code),
         expires_at=now + OTP_TTL,
     )
-    try:
-        await whatsapp.send_otp(phone, code)
-    except whatsapp.WhatsAppError as exc:
+    if not await _deliver_code(phone, code):
         await db_client.otp_discard(otp_id)
-        logger.warning("WhatsApp OTP delivery failed: {}", exc)
-        raise PhoneAuthError("We could not send the WhatsApp message. Please try again or use e-mail sign-in.", 502)
+        raise PhoneAuthError("We could not send the verification code. Please try again or use e-mail sign-in.", 502)
     return GENERIC_SENT if purpose != "LINK" else "A code has been sent on WhatsApp."
 
 
