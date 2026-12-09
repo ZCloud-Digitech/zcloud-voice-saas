@@ -1,0 +1,15 @@
+.git
+.venv
+venv
+pipecat
+api
+dograh_pcm_cache
+evals
+examples
+deploy
+nginx
+sdk
+docs
+scripts
+ui/node_modules
+ui/.next
