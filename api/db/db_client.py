@@ -28,6 +28,7 @@ from api.db.workflow_recording_client import WorkflowRecordingClient
 from api.db.workflow_run_client import WorkflowRunClient
 from api.db.workflow_run_text_session_client import WorkflowRunTextSessionClient
 from api.db.workflow_template_client import WorkflowTemplateClient
+from api.db.zcloud_key_client import ZCloudKeyClient
 
 
 class DBClient(
@@ -48,6 +49,7 @@ class DBClient(
     CampaignClient,
     ReportsClient,
     APIKeyClient,
+    ZCloudKeyClient,
     EmbedTokenClient,
     AgentTriggerClient,
     WebhookCredentialClient,

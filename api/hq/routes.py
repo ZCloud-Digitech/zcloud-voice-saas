@@ -262,6 +262,29 @@ async def onboard(body: OnboardRequest, principal: HqPrincipal = Depends(require
         _raise(e)
 
 
+@router.get("/organizations/{org_id}/zcloud-key")
+async def get_zcloud_key(org_id: int, _: HqPrincipal = Depends(require("clients:read"))):
+    from api.billing import zcloud_key
+
+    return await zcloud_key.key_status(org_id)
+
+
+@router.post("/organizations/{org_id}/zcloud-key/regenerate")
+async def regenerate_zcloud_key(org_id: int, principal: HqPrincipal = Depends(require("clients:write"))):
+    """Rotates the key and e-mails the new plain key to the owner; it is never returned here."""
+    from api.billing import zcloud_key
+    from api.billing.emails import send_welcome_email
+
+    org = await db_client.billing_get_org(org_id)
+    if not org:
+        raise HTTPException(404, "Organization not found")
+    new_key = await zcloud_key.issue_for_org(org_id, rotate=True)
+    sent = await send_welcome_email(
+        org_id, plan_name=org["plan_name"], plan_expires_at=org["plan_expires_at"], api_key=new_key
+    )
+    return {**await zcloud_key.key_status(org_id), "email_sent": sent.sent}
+
+
 class SuspendRequest(BaseModel):
     reason: str = Field(min_length=3, max_length=500)
 

@@ -13,6 +13,7 @@ vi.mock("@/components/workflow-builder/WorkflowBuilder", () => ({ WorkflowBuilde
 vi.mock("@/components/model-connections/useWorkflowModelOverride", () => ({ useWorkflowModelOverride: () => model }));
 vi.mock("@/components/flow/renderer", () => ({ useNodeSpecs: () => ({ platformVariables: ["workflow_run_id"], preCallFetchVariables: ["agent_id", "workflow_run_id", "caller_number", "called_number"], loading: false, error: null }) }));
 vi.mock("@/components/model-connections/WorkflowModelPicker", () => ({ WorkflowModelPicker: () => <div>Model picker</div> }));
+vi.mock("./ZCloudActivationCard", () => ({ ZCloudActivationCard: () => <div>Z Cloud activation</div> }));
 vi.mock("../settings/WorkflowSettingsSections", async () => {
     const { useUnsavedChanges } = await import("@/context/UnsavedChangesContext");
     return {

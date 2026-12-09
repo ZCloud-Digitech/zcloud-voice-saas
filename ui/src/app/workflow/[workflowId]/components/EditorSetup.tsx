@@ -14,6 +14,7 @@ import { useUnsavedChanges, useUnsavedChangesContext } from "@/context/UnsavedCh
 import { resolveWorkflowConfigurations } from "@/types/workflow-configurations";
 
 import { TemplateVariablesSection, WorkflowSettingsSections, type WorkflowSettingsState } from "../settings/WorkflowSettingsSections";
+import { ZCloudActivationCard } from "./ZCloudActivationCard";
 
 export const EDITOR_VIEWS = ["builder", "canvas", "model", "variables", "settings"] as const;
 export type EditorView = (typeof EDITOR_VIEWS)[number];
@@ -169,6 +170,7 @@ export function EditorSetup({ view, onViewChange, onSavingChange, workflowId, wo
                 <p className="mb-6 text-sm text-muted-foreground">
                     Choose from a preset <Link href="/model-configurations" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">model configuration</Link> or create a custom one from scratch. Changes save to the draft and apply to test calls at once; publish to apply them to live calls.
                 </p>
+                <ZCloudActivationCard />
                 <WorkflowModelPicker model={model} density="compact" />
             </div>
         </section>}
