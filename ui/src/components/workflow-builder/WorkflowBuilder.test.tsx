@@ -330,13 +330,13 @@ it('retains an edit request when setup is skipped and asks again on resubmission
     expect(await screen.findByRole('dialog', { name: 'Set up AI models' })).toBeTruthy();
 });
 
-it('asks hosted organizations to fix their Dograh connection on the Models page', async () => {
+it('asks hosted organizations to fix their Dograh connection and points to billing, not the Models page', async () => {
     mocks.dograhStatus = 'invalid';
     mocks.deploymentMode = 'saas';
     render(<WorkflowBuilder workflowId={41} />);
     const gate = await screen.findByRole('region', { name: 'Agent builder setup' });
     expect(gate.textContent).toContain('no longer accepted');
-    expect(screen.getByRole('link', { name: 'Open Models page' }).getAttribute('href')).toBe('/model-configurations');
+    expect(screen.getByRole('link', { name: 'Check your plan' }).getAttribute('href')).toBe('/billing');
     expect(screen.queryByRole('button', { name: 'Connect Dograh account' })).toBeNull();
     // Editing an agent already has a canvas.
     expect(screen.queryByRole('button', { name: 'Start from a blank canvas' })).toBeNull();

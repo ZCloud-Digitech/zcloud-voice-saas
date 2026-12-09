@@ -13,6 +13,7 @@ from api.routes.dograh_account_connect import router as dograh_account_connect_r
 from api.auth_phone.routes import router as phone_auth_router
 from api.billing.routes import router as billing_router
 from api.hq.routes import public_router as hq_public_router
+from api.routes.architect import router as architect_router
 from api.hq.routes import router as hq_router
 from api.hq.demo.routes import router as hq_demo_router
 from api.routes.folder import router as folder_router
@@ -76,6 +77,7 @@ router.include_router(tts_cache_router)
 router.include_router(folder_router)
 router.include_router(auth_router)
 router.include_router(hq_router)
+router.include_router(architect_router)
 router.include_router(hq_demo_router)
 router.include_router(billing_router)
 router.include_router(phone_auth_router)

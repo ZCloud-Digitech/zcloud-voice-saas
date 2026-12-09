@@ -61,7 +61,7 @@ describe("self-hosted billing connection", () => {
         mocks.dograh.status = status;
         render(<BillingPage />);
         expect(screen.getByRole("link", { name: status === "invalid" ? "Reconnect Z Cloud Voice account" : "Connect Z Cloud Voice account" }).getAttribute("href"))
-            .toBe("/model-configurations");
+            .toBe("/provider-connections");
         expect(screen.getByRole("link", { name: "Manage provider keys" }).getAttribute("href"))
             .toBe("/provider-connections");
         expect(screen.queryByRole("button", { name: "Add Credits" })).toBeNull();

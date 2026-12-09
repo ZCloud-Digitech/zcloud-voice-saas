@@ -63,7 +63,7 @@ describe("workflow model configuration", () => {
         expect(tab("Preset configuration").getAttribute("aria-selected")).toBe("true");
         expect(screen.getByRole("status").textContent).toBe("Following Sales, the organization default.");
         expect(selectOptions("Configuration")).toEqual(["Organization default (Sales)", "Sales", "Support"]);
-        expect(screen.getByRole("link", { name: "Open Sales in Models" }).getAttribute("href")).toBe("/model-configurations/Sales");
+        expect(screen.queryByRole("link", { name: /in Models/ })).toBeNull(); // clients no longer manage models
         expect(screen.queryByLabelText("Mode")).toBeNull();
     });
 

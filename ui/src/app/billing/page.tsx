@@ -273,7 +273,7 @@ export default function BillingPage() {
                 <CardContent className="space-y-4">
                     <p className="text-sm text-muted-foreground">Powered by ZCloud Digitech. If you use your own provider keys (BYOK), those providers bill you directly.</p>
                     <div className="flex flex-wrap gap-2">
-                        <Button asChild><Link href="/model-configurations">{reconnect ? "Reconnect Z Cloud Voice account" : "Connect Z Cloud Voice account"}</Link></Button>
+                        <Button asChild><Link href="/provider-connections">{reconnect ? "Reconnect Z Cloud Voice account" : "Connect Z Cloud Voice account"}</Link></Button>
                         <Button variant="outline" asChild><Link href="/provider-connections">Manage provider keys</Link></Button>
                     </div>
                 </CardContent>
@@ -312,7 +312,7 @@ export default function BillingPage() {
                     <Info className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-600 dark:text-amber-400" />
                     <div className="text-sm text-amber-900 dark:text-amber-200">
                         <p className="font-medium">Z Cloud Voice Managed Credits (ZCloud Digitech)</p>
-                        <p className="mt-1">Add Credits opens Z Cloud Voice checkout for your organization. After payment, return here and refresh your balance. Connect models in <Link href="/model-configurations" className="font-medium underline underline-offset-2">Model Configurations</Link> if you have not already.</p>
+                        <p className="mt-1">Add Credits opens Z Cloud Voice checkout for your organization. After payment, return here and refresh your balance. Connect your account in <Link href="/provider-connections" className="font-medium underline underline-offset-2">Providers</Link> if you have not already.</p>
                     </div>
                 </div>
             )}

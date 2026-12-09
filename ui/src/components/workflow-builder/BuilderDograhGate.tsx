@@ -42,7 +42,7 @@ export function BuilderDograhGate({ reason, onConnected, offerBlankCanvas }: Bui
         </div>
         {selfHosted
             ? <DograhAccountConnectFlow onConnected={onConnected} />
-            : <Button asChild variant="outline"><Link href="/model-configurations">Open Models page</Link></Button>}
+            : <Button asChild variant="outline"><Link href="/billing">Check your plan</Link></Button>}
         {offerBlankCanvas && <p className="text-sm text-muted-foreground">
             Prefer to build it yourself?{' '}
             <button type="button" className="font-medium text-foreground underline underline-offset-4 disabled:opacity-50" disabled={isCreating || !ready} onClick={() => void createBlankWorkflow()}>

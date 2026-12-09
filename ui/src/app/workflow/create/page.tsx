@@ -1,10 +1,10 @@
 "use client";
 
+import { AgentArchitectWizard } from '@/components/agent-architect/AgentArchitectWizard';
 import { PageShell } from '@/components/layout/PageShell';
-import { WorkflowBuilder } from '@/components/workflow-builder/WorkflowBuilder';
 
 export default function CreateWorkflowPage() {
-    return <PageShell className="flex min-h-[calc(100vh-80px)] max-w-[1500px] flex-col py-6 md:px-8">
-        <WorkflowBuilder />
+    return <PageShell className="py-8 md:px-8">
+        <AgentArchitectWizard />
     </PageShell>;
 }

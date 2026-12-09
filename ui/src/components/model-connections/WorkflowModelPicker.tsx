@@ -1,7 +1,6 @@
 "use client";
 
-import { ExternalLink, Loader2 } from "lucide-react";
-import Link from "next/link";
+import { Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -80,10 +79,7 @@ export function WorkflowModelPicker({ model, density = "full", fields }: {
                 ...(binding.kind === "legacy" ? [{ value: LEGACY, label: "Existing workflow override" }] : []),
                 ...(binding.kind === "unavailable" ? [{ value: UNAVAILABLE, label: "Unavailable configuration" }] : []),
             ]} />
-            {binding.kind === "existing" && <Link href={`/model-configurations/${binding.base.uuid}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-muted-foreground underline underline-offset-2">
-                Open {binding.base.name} in Models<ExternalLink className="h-3 w-3" />
-            </Link>}
-        </div>}
+                    </div>}
         {view === "custom" && configuration && <ConfigurationFields configuration={configuration} catalog={catalog} connections={connections} onChange={model.edit} onConnectionAdded={model.addConnection} density={density} fields={fields} />}
         {error && <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-destructive">
             <span>{error}</span>
@@ -91,7 +87,7 @@ export function WorkflowModelPicker({ model, density = "full", fields }: {
         </div>}
         {(saving || !compact) && <p className="inline-flex items-center gap-2 text-xs text-muted-foreground">
             {saving ? <><Loader2 className="h-3 w-3 animate-spin" />Saving to draft…</>
-                : <span>Manage configurations in <Link href="/model-configurations" className="inline-flex items-center gap-0.5 underline">Models<ExternalLink className="h-3 w-3" /></Link>.</span>}
+                : <span>Model settings are managed by Z Cloud Voice.</span>}
         </p>}
     </div>;
 }

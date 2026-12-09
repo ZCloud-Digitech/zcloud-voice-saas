@@ -1,11 +1,16 @@
 import { withSentryConfig } from "@sentry/nextjs";
 import type { NextConfig } from "next";
 
+import { CLIENT_REDIRECTS } from "./src/lib/redirects";
+
 const nextConfig: NextConfig = {
   /* config options here */
   output: 'standalone',
   experimental: {
     serverSourceMaps: true,
+  },
+  async redirects() {
+    return CLIENT_REDIRECTS.map((r) => ({ ...r }));
   },
   async rewrites() {
     return [
