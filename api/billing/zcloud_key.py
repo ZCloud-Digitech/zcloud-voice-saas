@@ -11,8 +11,8 @@ from api.utils.api_key import is_zcloud_key
 
 # Provider order for zero-downtime fallback. Vendor credentials stay server-side.
 MANAGED_POOL: dict[str, list[str]] = {
-    "llm": ["openai", "google", "groq"],
-    "stt": ["deepgram", "sarvam"],
+    "llm": ["google", "openai", "groq"],
+    "stt": ["sarvam", "deepgram"],
     "tts": ["sarvam", "elevenlabs", "deepgram"],
 }
 
@@ -61,3 +61,82 @@ def pick_provider(kind: str, unavailable: set[str] | None = None) -> str | None:
         if name not in (unavailable or set()):
             return name
     return None
+
+
+# --- Managed routing: ZCLOUD_MANAGED orgs run on the server-side pool, no vendor keys needed ---
+MANAGED_CONFIG_KEY = "ZCLOUD_MANAGED"
+
+_LANGUAGES = {  # client-facing language -> (Sarvam TTS code, STT code)
+    "tamil": ("ta-IN", "ta-IN"), "thanglish": ("ta-IN", "unknown"), "english": ("en-IN", "en-IN"),
+    "hindi": ("hi-IN", "hi-IN"), "telugu": ("te-IN", "te-IN"), "kannada": ("kn-IN", "kn-IN"),
+    "malayalam": ("ml-IN", "ml-IN"), "marathi": ("mr-IN", "mr-IN"), "bengali": ("bn-IN", "bn-IN"),
+    "gujarati": ("gu-IN", "gu-IN"),
+}
+_TONE_TEMPERATURE = {"calm": 0.2, "professional": 0.1, "friendly": 0.4, "energetic": 0.6}
+
+
+def _server_keys() -> dict[str, str]:
+    import os
+
+    from api import constants
+
+    return {
+        "google": constants.DEMO_LLM_API_KEY or os.getenv("GEMINI_API_KEY", ""),
+        "openai": constants.FALLBACK_OPENAI_API_KEY,
+        "sarvam": constants.DEMO_SARVAM_API_KEY or os.getenv("SARVAM_API_KEY", ""),
+        "deepgram": constants.FALLBACK_DEEPGRAM_API_KEY,
+    }
+
+
+def build_managed_configuration(prefs: dict[str, Any], unavailable: set[str] | None = None):
+    """Effective model configuration from the managed pool, primary -> fallback via pick_provider.
+
+    A provider with no server-side key is treated as unavailable; ``unavailable`` lets a caller
+    mark providers that failed at runtime so the next one in the pool is chosen."""
+    from api import constants
+    from api.schemas.ai_model_configuration import EffectiveAIModelConfiguration
+    from api.services.configuration.registry import (
+        DeepgramSTTConfiguration, DeepgramTTSConfiguration, GoogleLLMService,
+        OpenAILLMService, SarvamSTTConfiguration, SarvamTTSConfiguration,
+    )
+
+    keys = _server_keys()
+    down = set(unavailable or ()) | {p for pool in MANAGED_POOL.values() for p in pool if not keys.get(p)}
+    lang = str(prefs.get("language") or "english").strip().lower()
+    tts_lang, stt_lang = _LANGUAGES.get(lang, ("en-IN", "unknown"))
+    male = prefs.get("voice_gender") == "male"
+    voices = (constants.DEMO_MALE_VOICES if male else constants.DEMO_FEMALE_VOICES).split(",")
+    voice = voices[0].strip() or ("shubh" if male else "simran")
+    temp = _TONE_TEMPERATURE.get(str(prefs.get("tone") or "").lower(), 0.1)
+
+    llm_p, stt_p, tts_p = (pick_provider(k, down) for k in ("llm", "stt", "tts"))
+    llm = stt = tts = None
+    if llm_p == "google":
+        llm = GoogleLLMService(api_key=keys["google"], model=constants.DEMO_LLM_MODEL, temperature=temp)
+    elif llm_p == "openai":
+        llm = OpenAILLMService(api_key=keys["openai"], model=constants.FALLBACK_OPENAI_MODEL, temperature=temp)
+    if stt_p == "sarvam":
+        stt = SarvamSTTConfiguration(api_key=keys["sarvam"], language=stt_lang)
+    elif stt_p == "deepgram":
+        stt = DeepgramSTTConfiguration(api_key=keys["deepgram"])
+    if tts_p == "sarvam":
+        tts = SarvamTTSConfiguration(
+            api_key=keys["sarvam"], voice=voice, language=tts_lang, speed=float(prefs.get("speed") or 1.0))
+    elif tts_p == "deepgram":
+        tts = DeepgramTTSConfiguration(api_key=keys["deepgram"])
+    return EffectiveAIModelConfiguration(llm=llm, stt=stt, tts=tts)
+
+
+async def managed_configuration_for_org(organization_id: int, unavailable: set[str] | None = None):
+    """None unless the org activated ZCLOUD_MANAGED and its subscription is active."""
+    row = await db_client.get_configuration(organization_id, MANAGED_CONFIG_KEY)
+    prefs = getattr(row, "value", None) if row else None
+    if not isinstance(prefs, dict) or not prefs.get("enabled"):
+        return None
+    org = await db_client.billing_get_org(organization_id)
+    if not org or org["account_status"] != "ACTIVE":
+        return None
+    expires = org["plan_expires_at"]
+    if expires and expires.replace(tzinfo=expires.tzinfo or UTC) < datetime.now(UTC):
+        return None
+    return build_managed_configuration(prefs, unavailable)

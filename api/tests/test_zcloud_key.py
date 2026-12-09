@@ -76,8 +76,8 @@ async def test_validate_rejections(fake_db):
 
 
 def test_provider_fallback():
-    assert zcloud_key.pick_provider("llm") == "openai"
-    assert zcloud_key.pick_provider("llm", {"openai"}) == "google"
+    assert zcloud_key.pick_provider("llm") == "google"
+    assert zcloud_key.pick_provider("llm", {"google"}) == "openai"
     assert zcloud_key.pick_provider("stt", {"deepgram", "sarvam"}) is None
 
 

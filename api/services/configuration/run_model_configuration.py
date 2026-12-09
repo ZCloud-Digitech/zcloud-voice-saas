@@ -35,6 +35,11 @@ async def get_effective_ai_model_configuration_for_run(
     A run that predates pinning (historical QA, old text-chat sessions) falls
     back to resolving its definition's configuration.
     """
+    from api.billing.zcloud_key import managed_configuration_for_org
+
+    managed = await managed_configuration_for_org(organization_id)
+    if managed is not None:
+        return managed
     from api.services.configuration.ai_model_configuration import (
         get_effective_ai_model_configuration_for_workflow,
     )
@@ -143,6 +148,11 @@ async def resolve_run_model_configuration(
     result on the run once. Authorization runs against this setup, so the
     pre-call fetch applied later can only patch within its Z Cloud Voice key.
     """
+    from api.billing.zcloud_key import managed_configuration_for_org
+
+    managed = await managed_configuration_for_org(organization_id)
+    if managed is not None:
+        return managed
     from api.services.configuration.model_connections import (
         hydrate_model_configuration_snapshot,
         resolve_model_configuration,

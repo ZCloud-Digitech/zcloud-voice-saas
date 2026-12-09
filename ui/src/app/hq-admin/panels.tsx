@@ -101,6 +101,29 @@ export function SummaryCards({ baseUrl }: Props) {
   );
 }
 
+// ---------------------------------------------------------------- zcloud key
+type KeyStatus = { has_key: boolean; key_prefix: string | null; last_used_at: string | null; email_sent?: boolean };
+
+function ZCloudKeyCell({ baseUrl, orgId, version, onStatus }: {
+  baseUrl: string; orgId: number; version: number; onStatus?: (s: KeyStatus) => void;
+}) {
+  const [st, setSt] = useState<KeyStatus | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    hqRequest<KeyStatus>(baseUrl, `/hq/organizations/${orgId}/zcloud-key`)
+      .then((r) => { setSt(r); setFailed(false); onStatus?.(r); })
+      .catch(() => setFailed(true));
+  }, [baseUrl, orgId, version]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (failed) return <span className="text-xs text-destructive">Key status unavailable</span>;
+  if (!st) return <span className="text-xs text-muted-foreground">…</span>;
+  return (
+    <div className="text-xs">
+      {st.has_key ? <span className="font-mono">{st.key_prefix}…</span> : <span className="text-muted-foreground">No key</span>}
+      <div className="text-muted-foreground">{st.has_key ? `Active${st.last_used_at ? ` · used ${fmtDate(st.last_used_at)}` : " · never used"}` : "Not issued"}</div>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- clients
 export function ClientsPanel({ baseUrl, can }: Props & { can: (p: string) => boolean }) {
   const [q, setQ] = useState("");
@@ -109,10 +132,13 @@ export function ClientsPanel({ baseUrl, can }: Props & { can: (p: string) => boo
   if (q) params.set("q", q);
   if (status) params.set("status", status);
   const { rows, error, loading, reload } = useList(baseUrl, `/hq/organizations?${params}`);
-  const { err, note, run } = useAction(reload);
+  const { err, note: baseNote, run } = useAction(reload);
+  const [noteExtra, setNoteExtra] = useState<string | null>(null);
+  const note = noteExtra ?? baseNote;
   const plans = useList<Plan>(baseUrl, "/hq/plans");
   const [form, setForm] = useState({ business_name: "", owner_email: "", plan_name: "", monthly_minutes_quota: "" });
   const [planFor, setPlanFor] = useState<number | null>(null);
+  const [keyVersion, setKeyVersion] = useState(0);
   const [plan, setPlan] = useState({ plan_name: "", monthly_minutes_quota: "", plan_expires_at: "" });
 
   return (
@@ -135,7 +161,7 @@ export function ClientsPanel({ baseUrl, can }: Props & { can: (p: string) => boo
               <TableRow>
                 <TableHead>Client</TableHead><TableHead>Status</TableHead><TableHead>Plan</TableHead><TableHead>Billing plan</TableHead>
                 <TableHead>Minutes (month / quota)</TableHead><TableHead>Runs 30d</TableHead>
-                <TableHead>Plan expires</TableHead><TableHead />
+                <TableHead>Plan expires</TableHead><TableHead>Z Cloud key</TableHead><TableHead />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -166,6 +192,7 @@ export function ClientsPanel({ baseUrl, can }: Props & { can: (p: string) => boo
                     <TableCell>{fmt(o.minutes_month)} / {fmt(o.monthly_minutes_quota)}</TableCell>
                     <TableCell>{fmt(o.runs_30d)}</TableCell>
                     <TableCell>{fmtDate(o.plan_expires_at)}</TableCell>
+                    <TableCell><ZCloudKeyCell baseUrl={baseUrl} orgId={id} version={keyVersion} /></TableCell>
                     <TableCell className="space-x-2 whitespace-nowrap">
                       {can("clients:write") && (needsActivation ? (
                         <Button size="sm" variant="outline" onClick={() => run(() => hqRequest(baseUrl, `/hq/organizations/${id}/activate`, { method: "POST" }), "Activated.")}>{suspended ? "Activate" : "Activate (mark paid)"}</Button>
@@ -175,6 +202,17 @@ export function ClientsPanel({ baseUrl, can }: Props & { can: (p: string) => boo
                           if (reason && reason.trim().length >= 3) void run(() => hqRequest(baseUrl, `/hq/organizations/${id}/suspend`, { method: "POST", body: { reason: reason.trim() } }), "Suspended.");
                         }}>Suspend</Button>
                       ))}
+                      {can("clients:write") && (
+                        <Button size="sm" variant="outline" onClick={() => {
+                          if (!window.confirm(`Regenerate the zc_live_ key for client #${id}? The old key stops working immediately and the new one is emailed to the owner.`)) return;
+                          void run(async () => {
+                            const r = await hqRequest<KeyStatus>(baseUrl, `/hq/organizations/${id}/zcloud-key/regenerate`, { method: "POST" });
+                            setKeyVersion((v) => v + 1);
+                            setNoteExtra(r.email_sent ? `New key ${r.key_prefix}… emailed to the owner.` : `New key ${r.key_prefix}… issued, but the email was NOT sent.`);
+                            return r;
+                          });
+                        }}>Regenerate &amp; Email Key</Button>
+                      )}
                       {can("billing:write") && (
                         <Button size="sm" variant="outline" onClick={() => { setPlanFor(planFor === id ? null : id); setPlan({ plan_name: String(o.plan_name ?? ""), monthly_minutes_quota: o.monthly_minutes_quota ? String(o.monthly_minutes_quota) : "", plan_expires_at: "" }); }}>Plan</Button>
                       )}
