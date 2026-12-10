@@ -1145,6 +1145,9 @@ async def _run_pipeline_impl(
             opening_input=engine.opening.input_gate,
         )
     else:
+        live_escalation_processor = await _build_live_escalation(
+            organization_id, workflow_run_id, call_id, lambda: engine, lambda: task
+        )
         pipeline = build_pipeline(
             transport,
             stt,
@@ -1169,6 +1172,7 @@ async def _run_pipeline_impl(
             termination_funnel,
             answer_supervisor=answer_supervisor,
             opening_input=engine.opening.input_gate,
+            live_escalation=live_escalation_processor,
         )
 
     # Create pipeline task with audio configuration
@@ -1371,3 +1375,41 @@ async def _run_pipeline_impl(
         await engine.close_mcp_sessions()
         await feedback_observer.cleanup()
         logger.debug(f"Cleaned up context providers for workflow run {workflow_run_id}")
+
+
+async def _build_live_escalation(organization_id, workflow_run_id, call_id, get_engine, get_task):
+    """Live AI-to-human transfer processor; None unless the org enabled human escalation."""
+    try:
+        from pipecat.frames.frames import TTSSpeakFrame
+
+        from api.db import db_client
+        from pipecat.utils.enums import EndTaskReason
+        from api.services.phase5 import escalation
+        from api.services.phase5.live_escalation import LiveEscalation
+        from api.services.pipecat.live_escalation_processor import LiveEscalationProcessor
+        from api.services.telephony.factory import get_telephony_provider_for_run
+
+        settings = escalation.merge_settings(
+            await db_client.get_configuration_value(organization_id, escalation.CONFIG_KEY))
+        if not settings.get("enabled") or not settings.get("human_number"):
+            return None
+        run = await db_client.get_workflow_run(workflow_run_id)
+        ctx = getattr(run, "initial_context", None) or {}
+
+        async def speak(text):
+            await get_task().queue_frames([TTSSpeakFrame(text)])
+
+        async def end_call():
+            await get_engine().end_call_with_reason(EndTaskReason.TRANSFER_CALL.value, abort_immediately=False)
+
+        async def get_provider():
+            return await get_telephony_provider_for_run(run, organization_id)
+
+        live = LiveEscalation(
+            organization_id=organization_id, workflow_run_id=workflow_run_id, call_id=call_id,
+            caller_name=ctx.get("caller_name"), caller_number=ctx.get("caller_number") or ctx.get("phone_number"),
+            speak=speak, end_call=end_call, get_provider=get_provider, settings=settings)
+        return LiveEscalationProcessor(live)
+    except Exception:  # noqa: BLE001 - never block a call on escalation setup
+        logger.exception("live escalation setup failed")
+        return None

@@ -45,6 +45,7 @@ def build_pipeline(
     termination_funnel,
     answer_supervisor=None,
     opening_input=None,
+    live_escalation=None,
 ):
     """Build the call pipeline: everything that lives for the whole call.
 
@@ -73,6 +74,7 @@ def build_pipeline(
         transport.input(),  # Transport user input
         termination_funnel,
         stt,
+        live_escalation,  # human-handoff trigger watch (None when escalation is off)
     ]
 
     if answer_supervisor is not None:

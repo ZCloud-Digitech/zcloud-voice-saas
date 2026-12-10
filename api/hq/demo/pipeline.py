@@ -48,23 +48,13 @@ def build_tts(gender: str, audio_config):
 
 
 async def run_browser_demo(webrtc_connection, demo: LiveDemo, persona: str) -> None:
-    from pipecat.frames.frames import EndFrame, TTSSpeakFrame
-    from pipecat.pipeline.pipeline import Pipeline
-    from pipecat.pipeline.runner import PipelineRunner
-    from pipecat.pipeline.task import PipelineParams, PipelineTask
-    from pipecat.processors.aggregators.llm_context import LLMContext
-    from pipecat.processors.aggregators.llm_response_universal import LLMContextAggregatorPair
     from pipecat.transports.base_transport import TransportParams
     from pipecat.transports.smallwebrtc.transport import SmallWebRTCTransport
 
-    from api.services.pipecat.audio_config import create_audio_config
-    from api.services.pipecat.service_factory import create_llm_service, create_stt_service
     from api.enums import WorkflowRunMode
+    from api.services.pipecat.audio_config import create_audio_config
 
     audio_config = create_audio_config(WorkflowRunMode.SMALLWEBRTC.value)
-    user_config, tts = build_tts(demo.voice_gender, audio_config)
-    stt = create_stt_service(user_config, audio_config)
-    llm = create_llm_service(user_config)
     transport = SmallWebRTCTransport(
         webrtc_connection=webrtc_connection,
         params=TransportParams(
@@ -73,6 +63,23 @@ async def run_browser_demo(webrtc_connection, demo: LiveDemo, persona: str) -> N
             audio_out_sample_rate=audio_config.transport_out_sample_rate,
         ),
     )
+    await run_demo_pipeline(transport, audio_config, demo, persona)
+
+
+async def run_demo_pipeline(transport, audio_config, demo: LiveDemo, persona: str) -> None:
+    """Transport-agnostic demo loop: browser WebRTC and the carrier media stream share it."""
+    from pipecat.frames.frames import EndFrame, TTSSpeakFrame
+    from pipecat.pipeline.pipeline import Pipeline
+    from pipecat.pipeline.runner import PipelineRunner
+    from pipecat.pipeline.task import PipelineParams, PipelineTask
+    from pipecat.processors.aggregators.llm_context import LLMContext
+    from pipecat.processors.aggregators.llm_response_universal import LLMContextAggregatorPair
+
+    from api.services.pipecat.service_factory import create_llm_service, create_stt_service
+
+    user_config, tts = build_tts(demo.voice_gender, audio_config)
+    stt = create_stt_service(user_config, audio_config)
+    llm = create_llm_service(user_config)
     context = LLMContext([{"role": "system", "content": prompt.build_system_prompt(persona)}])
     user_agg, assistant_agg = LLMContextAggregatorPair(context)
     turns = DemoTurnProcessor(demo, persona)

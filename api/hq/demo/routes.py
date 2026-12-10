@@ -10,7 +10,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from api import constants
-from api.hq.demo import clock, ingest
+from api.hq.demo import carrier, clock, ingest
 from api.hq.demo.guard import DemoGuard, DemoGuardError
 from api.hq.demo.session import get_live, start_live
 from api.hq.demo.ssrf import SsrfError
@@ -20,7 +20,7 @@ from api.hq.deps import HqPrincipal, require
 router = APIRouter(prefix="/hq/demo", tags=["hq-demo"])
 
 # Injectable for tests: the outbound carrier call and the telephony-bridge readiness check.
-demo_deps = {"place_call": None, "bridge_ready": lambda: bool(constants.DEMO_TELEPHONY_CONFIG_ID)}
+demo_deps = {"place_call": carrier.place_call, "bridge_ready": lambda: bool(constants.DEMO_TELEPHONY_CONFIG_ID)}
 
 
 def _store() -> DemoStore:
