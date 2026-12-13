@@ -29,9 +29,16 @@ def _is_public(ip: ipaddress._BaseAddress) -> bool:
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
         ip = ip.ipv4_mapped
     return not (
-        ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast
-        or ip.is_reserved or ip.is_unspecified
-        or (isinstance(ip, ipaddress.IPv4Address) and ip in ipaddress.ip_network("100.64.0.0/10"))
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_reserved
+        or ip.is_unspecified
+        or (
+            isinstance(ip, ipaddress.IPv4Address)
+            and ip in ipaddress.ip_network("100.64.0.0/10")
+        )
     )
 
 
@@ -66,7 +73,9 @@ async def validate_public_url(url: str) -> str:
     except ValueError:
         literal = None
     if literal is None:
-        if host.lower() in ("localhost",) or host.lower().endswith((".local", ".internal", ".localhost")):
+        if host.lower() in ("localhost",) or host.lower().endswith(
+            (".local", ".internal", ".localhost")
+        ):
             raise SsrfError("Internal hostnames are not allowed")
         try:
             addresses = await ssrf_deps["resolve"](host)
@@ -79,14 +88,26 @@ async def validate_public_url(url: str) -> str:
 
 
 async def _http_get(url: str) -> tuple[int, dict[str, str], bytes]:
-    async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS, follow_redirects=False) as client:
-        async with client.stream("GET", url, headers={"User-Agent": "ZCloudDemoBot/1.0"}) as resp:
+    from api.services.security.outbound_url import (
+        pinned_transport,  # imports from this module
+    )
+
+    async with httpx.AsyncClient(
+        timeout=TIMEOUT_SECONDS, follow_redirects=False, transport=pinned_transport()
+    ) as client:
+        async with client.stream(
+            "GET", url, headers={"User-Agent": "ZCloudDemoBot/1.0"}
+        ) as resp:
             body = b""
             async for chunk in resp.aiter_bytes():
                 body += chunk
                 if len(body) > MAX_BYTES:
                     raise SsrfError("Page is too large")
-            return resp.status_code, {k.lower(): v for k, v in resp.headers.items()}, body
+            return (
+                resp.status_code,
+                {k.lower(): v for k, v in resp.headers.items()},
+                body,
+            )
 
 
 ssrf_deps["get"] = _http_get

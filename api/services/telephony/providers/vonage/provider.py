@@ -28,6 +28,12 @@ if TYPE_CHECKING:
     from fastapi import WebSocket
 
 
+def _is_fresh(claims: dict) -> bool:
+    """Signed within the last five minutes (either way), so a captured callback cannot be replayed."""
+    issued = claims.get("iat")
+    return isinstance(issued, (int, float)) and abs(time.time() - issued) <= 300
+
+
 class VonageProvider(TelephonyProvider):
     """
     Vonage implementation of TelephonyProvider.
@@ -197,15 +203,15 @@ class VonageProvider(TelephonyProvider):
             return False
 
         try:
-            jwt.decode(
+            claims = jwt.decode(
                 signature,
                 self.signature_secret,
                 algorithms=["HS256"],
                 options={"verify_signature": True, "verify_aud": False},
             )
-            return True
         except jwt.InvalidTokenError:
             return False
+        return _is_fresh(claims)
 
     async def get_webhook_response(
         self, workflow_id: int, organization_id: int, workflow_run_id: int
@@ -509,6 +515,10 @@ class VonageProvider(TelephonyProvider):
             )
         except jwt.InvalidTokenError as exc:
             logger.warning(f"Invalid Vonage signed webhook JWT: {exc}")
+            return None
+
+        if not _is_fresh(claims):
+            logger.warning("Vonage signed webhook is stale or has no issue time")
             return None
 
         if claims.get("iss") != "Vonage":

@@ -24,6 +24,7 @@ FAILURE_WINDOW = 900
 LOCKOUTS = (60, 300, 900, 3600, 86400)  # progressive: each new lockout is longer
 STRIKE_TTL = 86400
 FAILURE_STATUSES = {400, 401, 403}
+_CGNAT = ipaddress.ip_network("100.64.0.0/10")
 
 
 def _int(name: str, default: int) -> int:
@@ -44,38 +45,95 @@ class Rule:
 
 def build_rules() -> list[Rule]:
     r = re.compile
-    calls = ((_int("CALL_LIMIT_PER_MINUTE", 10), 60), (_int("CALL_LIMIT_PER_DAY", 500), 86400))
+    calls = (
+        (_int("CALL_LIMIT_PER_MINUTE", 10), 60),
+        (_int("CALL_LIMIT_PER_DAY", 500), 86400),
+    )
     return [
-        Rule("auth", r(r"^/api/v1/(auth/(login|signup|firebase/session)|hq/auth/login|hq/invites/[^/]+/accept)/?$"),
-             limits=((30, 60),), max_body=32_000, lockout=True),
-        Rule("otp", r(r"^/api/v1/(auth|hq/auth)/(phone/.+|.*otp.*)$"), limits=((5, 60), (30, 86400)), max_body=8_000,
-             lockout=True),
-        Rule("outbound", r(r"^/api/v1/public/(calls/outbound|agent/.+)$"), limits=calls, max_body=64_000,
-             fail_closed=True, by_key=True),
-        Rule("demo-call", r(r"^/api/v1/hq/demo/sessions/[^/]+/(call/start|otp|webrtc/offer)$"),
-             limits=((5, 60), (_int("DEMO_CALL_LIMIT_PER_DAY", 100), 86400)), fail_closed=True, by_key=True),
-        Rule("demo", r(r"^/api/v1/hq/demo/(?!carrier/).*$"), methods=("GET", "POST", "DELETE"),
-             limits=((120, 60), (5000, 86400)), by_key=True),
-        Rule("demo-request", r(r"^/api/v1/public/demo-requests/?$"), limits=((5, 60), (20, 86400)),
-             max_body=16_000),
-        Rule("webhook", r(r"^/api/v1/billing/razorpay/webhook/?$"), limits=((300, 60),), max_body=256_000),
+        Rule(
+            "auth",
+            r(
+                r"^/api/v1/(auth/(login|signup|firebase/session)|hq/auth/login|hq/invites/[^/]+/accept)/?$"
+            ),
+            limits=((30, 60),),
+            max_body=32_000,
+            lockout=True,
+        ),
+        Rule(
+            "otp",
+            r(r"^/api/v1/(auth|hq/auth)/(phone/.+|.*otp.*)$"),
+            limits=((5, 60), (30, 86400)),
+            max_body=8_000,
+            lockout=True,
+        ),
+        Rule(
+            "outbound",
+            r(r"^/api/v1/public/(calls/outbound|agent/.+)$"),
+            limits=calls,
+            max_body=64_000,
+            fail_closed=True,
+            by_key=True,
+        ),
+        Rule(
+            "demo-call",
+            r(r"^/api/v1/hq/demo/sessions/[^/]+/(call/start|otp|webrtc/offer)$"),
+            limits=((5, 60), (_int("DEMO_CALL_LIMIT_PER_DAY", 100), 86400)),
+            fail_closed=True,
+            by_key=True,
+        ),
+        Rule(
+            "demo",
+            r(r"^/api/v1/hq/demo/(?!carrier/).*$"),
+            methods=("GET", "POST", "DELETE"),
+            limits=((120, 60), (5000, 86400)),
+            by_key=True,
+        ),
+        Rule(
+            "demo-request",
+            r(r"^/api/v1/public/demo-requests/?$"),
+            limits=((5, 60), (20, 86400)),
+            max_body=16_000,
+        ),
+        Rule(
+            "webhook",
+            r(r"^/api/v1/billing/razorpay/webhook/?$"),
+            limits=((300, 60),),
+            max_body=256_000,
+        ),
         # Carriers send many callbacks from few addresses, so this ceiling is deliberately high.
-        Rule("telephony", r(r"^/api/v1/telephony/.+$"), limits=((1200, 60),), max_body=512_000),
-        Rule("embed", r(r"^/api/v1/public/embed/.+$"), limits=((120, 60),), max_body=256_000),
+        Rule(
+            "telephony",
+            r(r"^/api/v1/telephony/.+$"),
+            limits=((1200, 60),),
+            max_body=512_000,
+        ),
+        Rule(
+            "embed",
+            r(r"^/api/v1/public/embed/.+$"),
+            limits=((120, 60),),
+            max_body=256_000,
+        ),
     ]
 
 
 def client_ip(scope) -> str:
-    """Peer address; X-Forwarded-For is believed only when the peer is our own (private) proxy."""
+    """Peer address; X-Forwarded-For is believed only when the peer is our own proxy.
+
+    PaaS edges (Railway among them) connect from 100.64.0.0/10, which ``is_private`` does not cover.
+    TRUSTED_PROXY_HOPS says how many proxies append to the header (default 1).
+    """
     peer = (scope.get("client") or ("unknown",))[0]
     headers = dict(scope.get("headers") or [])
     forwarded = headers.get(b"x-forwarded-for", b"").decode("latin-1")
     try:
-        private = ipaddress.ip_address(peer).is_private
+        address = ipaddress.ip_address(peer)
+        ours = address.is_private or address in _CGNAT
     except ValueError:
-        private = False
-    if private and forwarded:
-        return forwarded.split(",")[-1].strip() or peer
+        ours = False
+    if ours and forwarded:
+        chain = [part.strip() for part in forwarded.split(",") if part.strip()]
+        if chain:
+            return chain[-min(max(_int("TRUSTED_PROXY_HOPS", 1), 1), len(chain))]
     return peer
 
 
@@ -87,7 +145,9 @@ class Limiter:
         if self._redis is None:
             import redis.asyncio as aioredis
 
-            self._redis = aioredis.from_url(REDIS_URL, decode_responses=True, socket_timeout=2)
+            self._redis = aioredis.from_url(
+                REDIS_URL, decode_responses=True, socket_timeout=2
+            )
         return self._redis
 
     async def hit(self, key: str, limit: int, window: int) -> int:
@@ -109,16 +169,23 @@ class Limiter:
         if await self.hit(f"rl:fail:{subject}", MAX_FAILURES - 1, FAILURE_WINDOW):
             strikes = await r.incr(f"rl:strike:{subject}")
             await r.expire(f"rl:strike:{subject}", STRIKE_TTL)
-            await r.set(f"rl:lock:{subject}", "1", ex=LOCKOUTS[min(strikes, len(LOCKOUTS)) - 1])
+            await r.set(
+                f"rl:lock:{subject}", "1", ex=LOCKOUTS[min(strikes, len(LOCKOUTS)) - 1]
+            )
             await r.delete(f"rl:fail:{subject}")
 
     async def success(self, subject: str) -> None:
         await (await self.redis()).delete(f"rl:fail:{subject}")
 
 
-async def _reply(send, status: int, detail: str, retry_after: int | None = None) -> None:
+async def _reply(
+    send, status: int, detail: str, retry_after: int | None = None
+) -> None:
     body = json.dumps({"detail": detail}).encode()
-    headers = [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]
+    headers = [
+        (b"content-type", b"application/json"),
+        (b"content-length", str(len(body)).encode()),
+    ]
     if retry_after:
         headers.append((b"retry-after", str(retry_after).encode()))
     await send({"type": "http.response.start", "status": status, "headers": headers})
@@ -131,23 +198,42 @@ def _account(body: bytes) -> str | None:
         value = data.get("email") or data.get("phone") or data.get("phone_number")
     except (ValueError, AttributeError):
         return None
-    return hashlib.sha256(str(value).strip().lower().encode()).hexdigest()[:24] if value else None
+    return (
+        hashlib.sha256(str(value).strip().lower().encode()).hexdigest()[:24]
+        if value
+        else None
+    )
 
 
 class RateLimitMiddleware:
-    def __init__(self, app, limiter: Limiter | None = None, rules: list[Rule] | None = None,
-                 enabled: bool | None = None):
+    def __init__(
+        self,
+        app,
+        limiter: Limiter | None = None,
+        rules: list[Rule] | None = None,
+        enabled: bool | None = None,
+    ):
         self.app = app
         self.limiter = limiter or Limiter()
         self.rules = rules if rules is not None else build_rules()
         default = "false" if ENVIRONMENT == "test" else "true"
-        self.enabled = os.getenv("RATE_LIMIT_ENABLED", default).lower() == "true" if enabled is None else enabled
+        self.enabled = (
+            os.getenv("RATE_LIMIT_ENABLED", default).lower() == "true"
+            if enabled is None
+            else enabled
+        )
 
     async def __call__(self, scope, receive, send):
         rule = None
         if self.enabled and scope["type"] == "http":
-            rule = next((x for x in self.rules
-                         if scope["method"] in x.methods and x.path.match(scope["path"])), None)
+            rule = next(
+                (
+                    x
+                    for x in self.rules
+                    if scope["method"] in x.methods and x.path.match(scope["path"])
+                ),
+                None,
+            )
         if rule is None:
             return await self.app(scope, receive, send)
 
@@ -176,7 +262,9 @@ class RateLimitMiddleware:
         subjects = [f"{rule.name}:ip:{ip}"]
         headers = dict(scope.get("headers") or [])
         if rule.by_key and headers.get(b"authorization"):
-            subjects.append(f"{rule.name}:key:{hashlib.sha256(headers[b'authorization']).hexdigest()[:24]}")
+            subjects.append(
+                f"{rule.name}:key:{hashlib.sha256(headers[b'authorization']).hexdigest()[:24]}"
+            )
         account = _account(body) if rule.lockout else None
         if account:
             subjects.append(f"{rule.name}:acct:{account}")
@@ -185,12 +273,24 @@ class RateLimitMiddleware:
                 for subject in subjects:
                     wait = await self.limiter.locked_for(subject)
                     if wait:
-                        return await _reply(send, 429, "Too many failed attempts. Try again later.", wait)
+                        return await _reply(
+                            send,
+                            429,
+                            "Too many failed attempts. Try again later.",
+                            wait,
+                        )
             for subject in subjects:
                 for limit, window in rule.limits:
-                    wait = await self.limiter.hit(f"rl:{subject}:{window}", limit, window)
+                    wait = await self.limiter.hit(
+                        f"rl:{subject}:{window}", limit, window
+                    )
                     if wait:
-                        return await _reply(send, 429, "Too many requests. Please try again later.", wait)
+                        return await _reply(
+                            send,
+                            429,
+                            "Too many requests. Please try again later.",
+                            wait,
+                        )
         except Exception:  # noqa: BLE001
             logger.warning("Rate limiter unavailable for {}", rule.name)
             if rule.fail_closed:
@@ -208,7 +308,11 @@ class RateLimitMiddleware:
                         for subject in subjects:
                             if status in FAILURE_STATUSES:
                                 await self.limiter.failure(subject)
-                            elif status < 300 and ":acct:" in subject and not scope["path"].endswith("request-otp"):
+                            elif (
+                                status < 300
+                                and ":acct:" in subject
+                                and not scope["path"].endswith("request-otp")
+                            ):
                                 await self.limiter.success(subject)
                     except Exception:  # noqa: BLE001
                         logger.warning("Could not record auth attempt")

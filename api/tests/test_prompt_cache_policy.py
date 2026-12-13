@@ -295,7 +295,9 @@ async def test_neighbor_prewarm_continues_after_failure_and_reuses_success(monke
     node = SimpleNamespace(
         out={key: SimpleNamespace(id=key) for key in ("bad", "good")}
     )
-    engine = SimpleNamespace(_format_prompt=lambda value: value, _has_recordings=False)
+    engine = SimpleNamespace(
+        _format_system_prompt=lambda value: value, _has_recordings=False
+    )
     await PipecatEngine._prewarm_reachable_prompts(engine, agent, node, None)
     await PipecatEngine._prewarm_reachable_prompts(engine, agent, node, None)
     load_tools.assert_awaited_once()

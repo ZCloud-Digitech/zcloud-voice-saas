@@ -4,6 +4,7 @@ Executes an HTTP request before a voice call starts to enrich the
 call context with data from external systems (CRM, ERP, etc.).
 """
 
+import asyncio
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, Optional
 
@@ -28,6 +29,7 @@ from api.utils.template_renderer import (
     render_template,
     render_url_template,
 )
+from api.utils.url_security import validate_user_configured_service_url
 
 PRE_CALL_FETCH_TIMEOUT_SECONDS = 10
 
@@ -280,6 +282,11 @@ async def execute_pre_call_fetch_result(
     logger.info(f"Pre-call fetch: {http_method} {redact_failure_message(url)}")
 
     try:
+        await asyncio.to_thread(
+            validate_user_configured_service_url,
+            request_url,
+            field_name="Pre-call fetch URL",
+        )
         async with httpx.AsyncClient(timeout=PRE_CALL_FETCH_TIMEOUT_SECONDS) as client:
             response = await client.request(
                 http_method, request_url, headers=headers, json=payload

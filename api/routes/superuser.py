@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from api.db import db_client
 from api.db.models import UserModel
+from api.hq.service import audit
 from api.services.auth.depends import get_superuser
 from api.services.auth.stack_auth import (
     StackAuthSessionError,
@@ -145,6 +146,7 @@ async def impersonate(
             detail="Failed to create Stack Auth impersonation session.",
         )
 
+    await audit(user, "superuser.impersonate", "user", provider_user_id)
     return ImpersonateResponse(
         refresh_token=session["refresh_token"],
         access_token=session["access_token"],

@@ -49,7 +49,7 @@ from api.services.pipecat.speech_playback import (
     SpeechPlayback,
     SpeechPlaybackTracker,
 )
-from api.services.security.prompt_guard import wrap_untrusted
+from api.services.security.prompt_guard import neutralise_call_data, wrap_untrusted
 from api.services.workflow.agent_runtime import AgentRuntime, new_visit_id
 from api.services.workflow.workflow_graph import Node, WorkflowGraph
 
@@ -458,6 +458,10 @@ class PipecatEngine:
 
         return render_template(prompt, self._call_context_vars)
 
+    def _format_system_prompt(self, prompt: str) -> str:
+        """Like _format_prompt, with call data defused: it must not open tags or fake sections."""
+        return render_template(prompt, neutralise_call_data(self._call_context_vars))
+
     def _update_call_context_variables(self) -> None:
         agent = self.__dict__.get("_active_agent")
         if (
@@ -663,7 +667,9 @@ class PipecatEngine:
                     tracing_context=self._get_otel_context(),
                 )
 
-                for chunk in result.get("chunks") or []:  # uploaded/scraped text is data only
+                for chunk in (
+                    result.get("chunks") or []
+                ):  # uploaded/scraped text is data only
                     if isinstance(chunk.get("text"), str):
                         chunk["text"] = wrap_untrusted(chunk["text"])
                 await function_call_params.result_callback(result)
@@ -1036,7 +1042,7 @@ class PipecatEngine:
         prompt = compose_system_prompt_for_node(
             node=node,
             workflow=agent.workflow,
-            format_prompt=self._format_prompt,
+            format_prompt=self._format_system_prompt,
             has_recordings=self._has_recordings,
             prompt_variables=agent.prompt_variables,
         )
@@ -1094,7 +1100,7 @@ class PipecatEngine:
                 prompt = compose_system_prompt_for_node(
                     node=target,
                     workflow=agent.workflow,
-                    format_prompt=self._format_prompt,
+                    format_prompt=self._format_system_prompt,
                     has_recordings=self._has_recordings,
                     prompt_variables=agent.prompt_variables,
                 )

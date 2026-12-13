@@ -5,6 +5,9 @@ import { CLIENT_REDIRECTS } from "./src/lib/redirects";
 
 // 'unsafe-inline' is required by Next's bootstrap scripts; eval is only allowed for dev HMR.
 const isDev = process.env.NODE_ENV !== "production";
+// A custom Firebase auth domain (not *.firebaseapp.com) must be framable for sign-in.
+const firebaseDomain = process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN;
+const firebaseFrame = firebaseDomain ? ` https://${firebaseDomain}` : "";
 const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} https://checkout.razorpay.com https://connect.facebook.net https://apis.google.com https://www.gstatic.com https://www.googletagmanager.com https://us-assets.i.posthog.com https://www.google.com https://www.recaptcha.net`,
@@ -14,7 +17,7 @@ const csp = [
   "media-src 'self' blob: data: https: http://localhost:*",
   // The backend URL is set at runtime; self-hosted plain-http backends go in CSP_CONNECT_EXTRA.
   `connect-src 'self' https: wss: http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:* ${process.env.CSP_CONNECT_EXTRA ?? ""}`,
-  "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://checkout.razorpay.com https://api.razorpay.com https://www.facebook.com https://web.facebook.com https://www.google.com https://www.recaptcha.net",
+  `frame-src 'self'${firebaseFrame} https://*.firebaseapp.com https://accounts.google.com https://checkout.razorpay.com https://api.razorpay.com https://www.facebook.com https://web.facebook.com https://www.google.com https://www.recaptcha.net`,
   "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",
