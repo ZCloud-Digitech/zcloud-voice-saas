@@ -71,6 +71,11 @@ def test_compose_files_do_not_trust_every_peer(path):
     )
 
 
+def test_helm_chart_does_not_trust_every_peer():
+    values = yaml.safe_load((REPO / "deploy/helm/dograh/values.yaml").read_text())
+    assert values["web"]["forwardedAllowIps"] == "127.0.0.1"
+
+
 @pytest.mark.parametrize("peer,scheme", [("172.18.0.5", "https"), ("8.8.8.8", "http")])
 def test_scheme_is_taken_only_from_a_private_proxy(peer, scheme):
     app = FastAPI()

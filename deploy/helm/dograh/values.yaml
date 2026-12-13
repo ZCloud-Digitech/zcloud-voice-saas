@@ -180,15 +180,11 @@ web:
   replicaCount: 2
   port: 8000
 
-  # Peers uvicorn trusts X-Forwarded-Proto / X-Forwarded-For from (exported
-  # as FORWARDED_ALLOW_IPS). The ingress proxy reaches the pod from a
-  # pod-network IP — not loopback — so uvicorn's 127.0.0.1 default ignores
-  # the headers, request.url reads back as http://, and telephony providers
-  # that sign their webhook URL (Vobiz, Twilio, Plivo) fail signature
-  # validation. "*" trusts every peer, which is fine while only the ingress
-  # can reach the pod; narrow to your proxy/pod CIDR (e.g. "10.42.0.0/16")
-  # if the pod is reachable from untrusted networks.
-  forwardedAllowIps: "*"
+  # Peers uvicorn believes X-Forwarded-For from (exported as FORWARDED_ALLOW_IPS).
+  # Never use "*": any caller could then fake their IP and slip past per-IP rate
+  # limits. The API still honours X-Forwarded-Proto from an ingress on a private
+  # pod network, so carrier webhook signatures keep working with this default.
+  forwardedAllowIps: "127.0.0.1"
 
   # Long-lived signaling WebSockets keep per-connection state in process
   # memory (api/routes/webrtc_signaling.py). A naive pod restart drops every
