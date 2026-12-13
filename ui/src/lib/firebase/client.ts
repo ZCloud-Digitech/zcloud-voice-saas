@@ -7,11 +7,13 @@ import {
   getAuth,
   GoogleAuthProvider,
   RecaptchaVerifier,
+  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPhoneNumber,
   signInWithPopup,
   updateProfile,
+  type User,
 } from "firebase/auth";
 
 const firebaseConfig = {
@@ -51,12 +53,20 @@ export async function firebaseGoogleSignIn(): Promise<string> {
   return cred.user.getIdToken();
 }
 
+// The API links accounts by email only once it is verified, so make sure the user has the link.
+async function requestVerification(user: User): Promise<void> {
+  if (user.emailVerified) return;
+  // Firebase throttles repeat sends; a failure here must not block sign-in.
+  await sendEmailVerification(user).catch(() => undefined);
+}
+
 export async function firebaseEmailSignIn(
   email: string,
   password: string
 ): Promise<string> {
   const auth = getFirebaseAuth();
   const cred = await signInWithEmailAndPassword(auth, email, password);
+  await requestVerification(cred.user);
   return cred.user.getIdToken();
 }
 
@@ -70,6 +80,7 @@ export async function firebaseEmailSignUp(
   if (name && name.trim()) {
     await updateProfile(cred.user, { displayName: name.trim() });
   }
+  await requestVerification(cred.user);
   return cred.user.getIdToken(true);
 }
 
