@@ -1,11 +1,13 @@
 from dataclasses import dataclass
 from typing import Annotated, Callable
 
-from fastapi import Depends, Header, HTTPException
+from fastapi import Depends, Header, HTTPException, Request
+
+from api import constants
 
 from api.db.models import UserModel
-from api.hq.permissions import has_permission
-from api.hq.service import get_admin_for_user
+from api.hq.permissions import SUPER_ADMIN, has_permission
+from api.hq.service import audit, get_admin_for_user
 from api.services.auth.depends import get_user
 
 
@@ -21,6 +23,7 @@ class HqPrincipal:
 
 async def get_hq_principal(
     authorization: Annotated[str | None, Header()] = None,
+    request: Request = None,
 ) -> HqPrincipal:
     """Authenticated platform admin. Anyone else gets 404 so the portal is not discoverable."""
     try:
@@ -30,6 +33,11 @@ async def get_hq_principal(
     admin = await get_admin_for_user(user.id)
     if admin is None:
         raise HTTPException(status_code=404, detail="Not found")
+    if admin["role"] == SUPER_ADMIN and (user.email or "").lower() not in constants.HQ_SUPER_ADMIN_EMAILS:
+        raise HTTPException(status_code=404, detail="Not found")
+    if request is not None and request.method not in ("GET", "HEAD", "OPTIONS"):
+        # Every mutating admin request is recorded, whether or not the handler logs its own detail.
+        await audit(user, "hq.request", "endpoint", None, {"method": request.method, "path": request.url.path})
     return HqPrincipal(user=user, admin=admin)
 
 

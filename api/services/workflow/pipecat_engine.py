@@ -49,6 +49,7 @@ from api.services.pipecat.speech_playback import (
     SpeechPlayback,
     SpeechPlaybackTracker,
 )
+from api.services.security.prompt_guard import wrap_untrusted
 from api.services.workflow.agent_runtime import AgentRuntime, new_visit_id
 from api.services.workflow.workflow_graph import Node, WorkflowGraph
 
@@ -662,6 +663,9 @@ class PipecatEngine:
                     tracing_context=self._get_otel_context(),
                 )
 
+                for chunk in result.get("chunks") or []:  # uploaded/scraped text is data only
+                    if isinstance(chunk.get("text"), str):
+                        chunk["text"] = wrap_untrusted(chunk["text"])
                 await function_call_params.result_callback(result)
 
             except Exception as e:

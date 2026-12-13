@@ -37,6 +37,9 @@ async def signup(request: SignupRequest):
     if not ENABLE_SIGNUP:
         raise HTTPException(status_code=403, detail="Signup is disabled")
 
+    if request.email.lower() in HQ_SUPER_ADMIN_EMAILS:  # these accounts are provisioned, never self-registered
+        raise HTTPException(status_code=409, detail="Email already registered")
+
     # Check if email is already taken
     existing_user = await db_client.get_user_by_email(request.email)
     if existing_user:
@@ -195,8 +198,8 @@ async def firebase_session(body: FirebaseSessionRequest, request: Request):
 
         if not email:
             raise HTTPException(status_code=403, detail="An email address is required for HQ access.")
-        if sign_in_provider == "google.com" and not email_verified:
-            raise HTTPException(status_code=403, detail="Your Google email is not verified.")
+        if not email_verified:  # an unverified address proves nothing about who owns it
+            raise HTTPException(status_code=403, detail="Please verify your email address first.")
 
         user = await db_client.get_user_by_email(email)
         if email in HQ_SUPER_ADMIN_EMAILS:
@@ -239,6 +242,11 @@ async def firebase_session(body: FirebaseSessionRequest, request: Request):
     user: UserModel | None = None
     if email:
         user = await db_client.get_user_by_email(email)
+        # Linking by email needs proof of ownership, or anyone could register a victim's address.
+        if not email_verified and (
+            email in HQ_SUPER_ADMIN_EMAILS or (user and user.provider_id != f"firebase:{uid}")
+        ):
+            raise HTTPException(status_code=403, detail="Please verify your email address first.")
     if user is None and phone_number:
         phone_row = await db_client.otp_get_user_by_phone(phone_number)
         if phone_row:

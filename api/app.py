@@ -2,6 +2,8 @@
 
 import sentry_sdk
 
+from api.services.security.headers import SecurityHeadersMiddleware
+from api.services.security.rate_limit import RateLimitMiddleware
 from api.constants import (
     CORS_ALLOWED_ORIGINS,
     DEPLOYMENT_MODE,
@@ -168,6 +170,8 @@ else:
     cors_origins = CORS_ALLOWED_ORIGINS
     cors_allow_credentials = True
 
+app.add_middleware(RateLimitMiddleware)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins,
@@ -185,6 +189,7 @@ def _add_public_embed_cors_middleware() -> None:
 
 
 _add_public_embed_cors_middleware()
+app.add_middleware(SecurityHeadersMiddleware)
 
 api_router = APIRouter()
 

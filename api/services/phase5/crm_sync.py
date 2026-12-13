@@ -7,6 +7,7 @@ from typing import Any
 import httpx
 from loguru import logger
 
+from api.services.security.outbound_url import assert_public_destination
 from api.db import db_client
 from api.services.phase5 import vault, webhooks
 
@@ -57,6 +58,7 @@ async def sync_call(organization_id: int, call: dict) -> list[dict[str, Any]]:
                                                map_fields(crm["field_mapping"], call))
             if not url:
                 raise ValueError("No endpoint configured")
+            await assert_public_destination(url)  # raises before anything leaves the server
             async with httpx.AsyncClient(timeout=15) as client:
                 resp = await client.post(url, json=body, headers=headers)
             err = None if resp.status_code < 400 else f"HTTP {resp.status_code}"

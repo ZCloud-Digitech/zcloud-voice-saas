@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import pytest
 from pipecat.processors.aggregators.llm_context import LLMContext
 
+from api.services.security.prompt_guard import GUARDRAILS
 from api.schemas.workflow_configurations import (
     PromptVariablesConfiguration,
     WorkflowConfigurationDefaults,
@@ -52,7 +53,7 @@ def test_inline_is_unchanged_and_call_context_is_static():
             prompt_variables=config,
         ).text
 
-    assert compose("Ada") == "Global Ada\n\nHello Ada\nUnknown"
+    assert compose("Ada") == f"Global Ada\n\nHello Ada\nUnknown\n\n{GUARDRAILS}"
     config = PromptVariablesConfiguration(mode="call_context")
     assert compose("Ada", config) == compose("Bob", config)
     assert "{{missing}}" in compose("Ada", config)

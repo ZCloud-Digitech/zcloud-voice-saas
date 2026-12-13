@@ -14,6 +14,7 @@ from api.db import db_client
 from api.db.models import UserModel
 from api.services.auth.depends import get_user
 from api.services.phase5 import escalation, vault, webhooks
+from api.services.security.outbound_url import SsrfError, assert_public_destination
 from api.services.phase5.crm_sync import PROVIDERS
 from api.utils.api_key import generate_zcloud_key
 
@@ -37,6 +38,13 @@ def _https(url: str) -> str:
     if p.scheme not in ("https", "http") or not p.netloc:
         raise HTTPException(422, "A valid http(s) URL is required")
     return url
+
+
+async def _public_destination(url: str) -> None:
+    try:
+        await assert_public_destination(url)
+    except SsrfError as exc:
+        raise HTTPException(422, f"URL not allowed: {exc}") from exc
 
 
 # ---------------- developer portal ----------------
@@ -82,6 +90,7 @@ async def create_hook(body: HookCreate, user: UserModel = Depends(get_user)):
     bad = [e for e in body.events if e not in webhooks.EVENTS]
     if bad:
         raise HTTPException(422, f"Unknown events: {', '.join(bad)}")
+    await _public_destination(body.url)
     row = await db_client.webhook_endpoint_create(_org(user), _https(body.url), sorted(set(body.events)),
                                                   "whsec_" + secrets.token_urlsafe(24))
     return row  # includes the signing secret once
@@ -128,7 +137,7 @@ async def create_crm(body: CrmCreate, user: UserModel = Depends(get_user)):
     if body.provider in ("odoo", "custom") and not body.endpoint_url:
         raise HTTPException(422, "endpoint_url is required for this provider")
     if body.endpoint_url:
-        _https(body.endpoint_url)
+        await _public_destination(_https(body.endpoint_url))
     if not vault.is_configured():
         raise HTTPException(503, "Credential vault is not configured on this server")
     enc = vault.encrypt({"api_key": body.api_key, "headers": body.extra_headers})

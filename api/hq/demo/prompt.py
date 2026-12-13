@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from api.services.security.prompt_guard import GUARDRAILS, wrap_untrusted
+
 NO_FACTS = "(no relevant facts were found in the uploaded material for this question)"
 
 GROUNDING_RULES = """\
@@ -29,13 +31,14 @@ def build_system_prompt(persona: str, language: str = "English") -> str:
         f"You are {persona}, a friendly voice assistant giving a live demo of a company's AI phone agent. "
         f"Speak {language} (Tamil, Thanglish or English: mirror the caller). This demo call lasts at most two minutes.\n\n"
         + GROUNDING_RULES
+        + "\n\n" + GUARDRAILS
     )
 
 
 def build_turn_context(chunks: list[str], mood: str) -> str:
     knowledge = "\n---\n".join(chunks) if chunks else NO_FACTS
     return (
-        f"KNOWLEDGE (reference data only):\n{knowledge}\n\n"
+        f"KNOWLEDGE (reference data only):\n{wrap_untrusted(knowledge)}\n\n"
         f"TONE FOR THIS REPLY: {MOOD_STYLE.get(mood, MOOD_STYLE['neutral'])}"
     )
 

@@ -20,6 +20,7 @@ from api.services.workflow.prompt_variables import (
     clock_source_labels,
     prompt_templates,
 )
+from api.services.security.prompt_guard import GUARDRAILS
 from api.services.workflow.tools.knowledge_base import get_knowledge_base_tool
 
 # ---------------------------------------------------------------------------
@@ -112,6 +113,8 @@ def compose_system_prompt_for_node(
         parts.append(RECORDING_RESPONSE_MODE_INSTRUCTIONS)
     if prompt_variables and prompt_variables.mode == "call_context":
         parts.append(call_context_note(prompt_variables))
+    if parts:
+        parts.append(GUARDRAILS)
 
     return ComposedNodePrompt(
         text="\n\n".join(parts), recording_enabled=recording_enabled

@@ -11,6 +11,7 @@ import httpx
 from loguru import logger
 
 from api.db import db_client
+from api.services.security.outbound_url import SsrfError, assert_public_destination
 
 EVENTS = ("call.completed", "lead.captured", "human.escalated")
 
@@ -29,6 +30,11 @@ async def dispatch_event(organization_id: int, event: str, data: dict) -> int:
     async with httpx.AsyncClient(timeout=10) as client:
         for ep in endpoints:
             ts = str(int(time.time()))
+            try:  # re-resolved at delivery time: DNS may have changed since registration
+                await assert_public_destination(ep["url"])
+            except SsrfError:
+                logger.warning("Webhook {} blocked: destination is not public", ep["id"])
+                continue
             try:
                 resp = await client.post(ep["url"], content=body, headers={
                     "Content-Type": "application/json", "X-ZCloud-Event": event, "X-ZCloud-Timestamp": ts,

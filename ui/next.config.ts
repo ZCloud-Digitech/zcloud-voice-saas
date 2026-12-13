@@ -3,11 +3,42 @@ import type { NextConfig } from "next";
 
 import { CLIENT_REDIRECTS } from "./src/lib/redirects";
 
+// 'unsafe-inline' is required by Next's bootstrap scripts; eval is only allowed for dev HMR.
+const isDev = process.env.NODE_ENV !== "production";
+const csp = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} https://checkout.razorpay.com https://connect.facebook.net https://apis.google.com https://www.gstatic.com https://www.googletagmanager.com https://us-assets.i.posthog.com https://www.google.com https://www.recaptcha.net`,
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "img-src 'self' data: blob: https: http://localhost:*",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "media-src 'self' blob: data: https: http://localhost:*",
+  // The backend URL is set at runtime; self-hosted plain-http backends go in CSP_CONNECT_EXTRA.
+  `connect-src 'self' https: wss: http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:* ${process.env.CSP_CONNECT_EXTRA ?? ""}`,
+  "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://checkout.razorpay.com https://api.razorpay.com https://www.facebook.com https://web.facebook.com https://www.google.com https://www.recaptcha.net",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
+const securityHeaders = [
+  { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "microphone=(self), camera=(), geolocation=()" },
+  { key: "Content-Security-Policy", value: csp },
+];
+
 const nextConfig: NextConfig = {
   /* config options here */
   output: 'standalone',
   experimental: {
     serverSourceMaps: true,
+  },
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders }];
   },
   async redirects() {
     return CLIENT_REDIRECTS.map((r) => ({ ...r }));

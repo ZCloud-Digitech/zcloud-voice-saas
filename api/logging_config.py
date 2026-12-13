@@ -15,6 +15,7 @@ from api.constants import (
     SERIALIZE_LOG_OUTPUT,
 )
 from api.enums import Environment
+from api.services.security.redaction import redact_record
 from api.utils.worker import get_worker_id, is_worker_process
 
 # Track if logging has been initialized
@@ -51,6 +52,7 @@ class InterceptHandler(logging.Handler):
 def enrich_log_record(record):
     """Inject run context and conservatively classify every ERROR record."""
 
+    redact_record(record)
     extra = record["extra"]
     extra["run_id"] = run_id_var.get()
 

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import time
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -76,6 +78,12 @@ async def razorpay_webhook(request: Request) -> dict[str, str]:
         payload = json.loads(raw)
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid JSON")
+
+    # created_at is inside the signed body, so it cannot be altered by whoever replays the request.
+    tolerance = int(os.getenv("RAZORPAY_WEBHOOK_TOLERANCE_SECONDS", "300"))
+    created_at = payload.get("created_at") if isinstance(payload, dict) else None
+    if not isinstance(created_at, (int, float)) or abs(time.time() - created_at) > tolerance:
+        raise HTTPException(status_code=400, detail="Stale or missing event timestamp")
 
     event_type = str(payload.get("event", ""))
     event_id = request.headers.get("X-Razorpay-Event-Id")

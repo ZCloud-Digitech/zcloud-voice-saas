@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from pipecat.processors.aggregators.llm_context import LLMContext
 
+from api.services.security.prompt_guard import GUARDRAILS
 from api.schemas.prompt_preview import PromptReplayRequest
 from api.schemas.workflow_configurations import PromptVariablesConfiguration
 from api.services.pipecat.service_factory import create_llm_service_from_provider
@@ -267,7 +268,7 @@ async def test_realtime_agent_keeps_inline_variables(monkeypatch, three_node_wor
     engine._get_organization_id = AsyncMock(return_value=7)
     await engine._setup_llm_context(node)
     assert engine.active_agent.prompt_variables.mode == "inline"
-    assert engine.active_agent.system_prompt == "Hello Ada"
+    assert engine.active_agent.system_prompt == f"Hello Ada\n\n{GUARDRAILS}"
     assert not any(
         isinstance(message, CallContextMessage) for message in engine.context.messages
     )

@@ -152,7 +152,7 @@ async def _authorize_and_get_workflow_run(
         )
         if not workflow_run and require_workflow_run:
             raise HTTPException(
-                status_code=403, detail="Access denied for this workflow run"
+                status_code=404, detail="Not found"
             )
     else:
         # Superusers: Use get_workflow_run_by_id (no user/org constraint needed)
@@ -200,7 +200,7 @@ async def get_signed_url(
     if org_id is not None:
         # Generic org-based auth
         if not user.is_superuser and org_id != user.selected_organization_id:
-            raise HTTPException(status_code=403, detail="Access denied")
+            raise HTTPException(status_code=404, detail="Not found")
     else:
         # Legacy workflow-run-based auth
         run_id = _extract_legacy_workflow_run_id(key)
