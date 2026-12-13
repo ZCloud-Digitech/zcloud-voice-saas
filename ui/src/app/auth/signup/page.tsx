@@ -10,12 +10,51 @@ import { AuthShell } from "@/components/auth/AuthShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  firebaseEmailSignUp,
+  firebaseGoogleSignIn,
+  isFirebaseConfigured,
+} from "@/lib/firebase/client";
+import { hqRequest, useHqBackendUrl } from "@/lib/hq/client";
+
+interface FirebaseSessionPayload {
+  token: string;
+  user: { id: number; email: string | null; name?: string | null; organization_id?: number | null; provider_id?: string | null };
+}
 
 export default function SignupPage() {
+  const baseUrl = useHqBackendUrl();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const firebaseReady = isFirebaseConfigured();
+
+  async function persistAndRedirect(token: string, user: FirebaseSessionPayload["user"]) {
+    await fetch("/api/auth/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token, user }),
+    });
+    window.location.href = "/after-sign-in";
+  }
+
+  async function handleGoogleSignup() {
+    setGoogleBusy(true);
+    try {
+      const idToken = await firebaseGoogleSignIn();
+      const res = await hqRequest<FirebaseSessionPayload>(baseUrl, "/auth/firebase/session", {
+        method: "POST",
+        body: { id_token: idToken, portal: "customer" },
+        auth: false,
+      });
+      await persistAndRedirect(res.token, res.user);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Google sign-up failed.");
+      setGoogleBusy(false);
+    }
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -33,6 +72,17 @@ export default function SignupPage() {
     setLoading(true);
 
     try {
+      if (firebaseReady) {
+        const idToken = await firebaseEmailSignUp(email, password);
+        const fbRes = await hqRequest<FirebaseSessionPayload>(baseUrl, "/auth/firebase/session", {
+          method: "POST",
+          body: { id_token: idToken, portal: "customer" },
+          auth: false,
+        });
+        await persistAndRedirect(fbRes.token, fbRes.user);
+        return;
+      }
+
       const res = await signupApiV1AuthSignupPost({
         body: { email, password },
       });
@@ -43,16 +93,9 @@ export default function SignupPage() {
         return;
       }
 
-      // Set httpOnly cookies via server route
-      await fetch("/api/auth/session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: res.data.token, user: res.data.user }),
-      });
-
-      window.location.href = "/after-sign-in";
-    } catch {
-      toast.error("An error occurred. Please try again.");
+      await persistAndRedirect(res.data.token, res.data.user);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "An error occurred. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -64,6 +107,25 @@ export default function SignupPage() {
         <h1 className="text-2xl font-semibold tracking-tight">Create an account</h1>
         <p className="text-sm text-muted-foreground">Enter your details to get started</p>
       </div>
+
+      {firebaseReady && (
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full"
+            disabled={googleBusy || loading}
+            onClick={handleGoogleSignup}
+          >
+            {googleBusy ? "Connecting to Google..." : "Continue with Google"}
+          </Button>
+          <div className="relative flex items-center text-xs uppercase text-muted-foreground">
+            <span className="flex-1 border-t" />
+            <span className="px-2">or</span>
+            <span className="flex-1 border-t" />
+          </div>
+        </>
+      )}
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-2">
@@ -101,7 +163,7 @@ export default function SignupPage() {
             minLength={8}
           />
         </div>
-        <Button type="submit" className="w-full" disabled={loading}>
+        <Button type="submit" className="w-full" disabled={loading || googleBusy}>
           {loading ? "Creating account..." : "Create account"}
         </Button>
       </form>

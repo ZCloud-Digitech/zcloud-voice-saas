@@ -7,6 +7,11 @@ import { BrandLogo } from "@/components/BrandLogo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  firebaseEmailSignIn,
+  firebaseGoogleSignIn,
+  isFirebaseConfigured,
+} from "@/lib/firebase/client";
 import { type HqProfile, hqRequest, hqSession, useHqBackendUrl } from "@/lib/hq/client";
 
 const ERRORS: Record<string, string> = {
@@ -28,8 +33,9 @@ function LoginInner() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const invite = params.get("invite");
+  const firebaseReady = isFirebaseConfigured();
 
-  // Google redirects back with #token=... or #error=...
+  // Legacy Google redirect returns with #token=... or #error=...
   useEffect(() => {
     const hash = window.location.hash.replace(/^#/, "");
     if (!hash) return;
@@ -55,11 +61,43 @@ function LoginInner() {
     }
   }, [baseUrl, router]);
 
+  async function exchangeFirebaseToken(idToken: string) {
+    const res = await hqRequest<HqProfile & { token: string }>(baseUrl, "/auth/firebase/session", {
+      method: "POST",
+      body: { id_token: idToken, portal: "hq", invite_token: invite },
+      auth: false,
+    });
+    hqSession.save(res.token, { email: res.email, role: res.role, permissions: res.permissions });
+    router.replace("/hq-admin");
+  }
+
+  async function handleFirebaseGoogle() {
+    setBusy(true);
+    setError(null);
+    try {
+      const idToken = await firebaseGoogleSignIn();
+      await exchangeFirebaseToken(idToken);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Google sign-in failed.");
+      setBusy(false);
+    }
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
+      if (firebaseReady) {
+        try {
+          const idToken = await firebaseEmailSignIn(email, password);
+          await exchangeFirebaseToken(idToken);
+          return;
+        } catch {
+          // Fall back to local HQ password auth for existing local admin passwords
+        }
+      }
+
       const res = await hqRequest<HqProfile & { token: string }>(baseUrl, "/hq/auth/login", {
         method: "POST",
         body: { email, password },
@@ -95,9 +133,15 @@ function LoginInner() {
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <Button type="submit" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</Button>
       </form>
-      <Button variant="outline" asChild>
-        <a href={googleUrl}>Continue with Google</a>
-      </Button>
+      {firebaseReady ? (
+        <Button type="button" variant="outline" disabled={busy} onClick={handleFirebaseGoogle}>
+          Continue with Google
+        </Button>
+      ) : (
+        <Button variant="outline" asChild>
+          <a href={googleUrl}>Continue with Google</a>
+        </Button>
+      )}
     </div>
   );
 }

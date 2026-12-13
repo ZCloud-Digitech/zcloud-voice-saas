@@ -61,8 +61,10 @@ async def phone_login(body: OtpVerifyBody):
     if user is None:
         raise HTTPException(status_code=400, detail="Invalid or expired code")
     from api.services import gsheets
+    from api.services.auth.security_email import schedule_signin_alert
 
     await gsheets.record_auth_for_user("login", "whatsapp_otp", user)
+    schedule_signin_alert(recipient_email=user.email, method="whatsapp", portal="customer")
     return AuthResponse(
         token=create_jwt_token(user.id, user.email),
         user=UserResponse(

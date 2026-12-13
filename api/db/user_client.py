@@ -164,3 +164,30 @@ class UserClient(BaseDBClient):
             await session.commit()
             await session.refresh(user)
             return user
+
+    async def get_user_by_provider_id(self, provider_id: str) -> UserModel | None:
+        """Fetch a user by their external provider_id."""
+        async with self.async_session() as session:
+            result = await session.execute(
+                select(UserModel).where(UserModel.provider_id == provider_id)
+            )
+            return result.scalars().first()
+
+    async def create_user_with_firebase(
+        self,
+        uid: str,
+        email: str | None = None,
+        phone_number: str | None = None,
+    ) -> UserModel:
+        """Create a new user authenticated via Firebase (Google, Email, or Phone OTP)."""
+        async with self.async_session() as session:
+            user = UserModel(
+                provider_id=f"firebase:{uid}",
+                email=email.lower() if email else None,
+                phone_number=phone_number,
+                password_hash=None,
+            )
+            session.add(user)
+            await session.commit()
+            await session.refresh(user)
+            return user

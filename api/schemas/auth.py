@@ -30,3 +30,18 @@ class UserResponse(BaseModel):
 class AuthResponse(BaseModel):
     token: str
     user: UserResponse
+
+
+class FirebaseSessionRequest(BaseModel):
+    id_token: str
+    portal: str = "customer"
+    invite_token: str | None = None
+
+
+class FirebaseSessionResponse(BaseModel):
+    token: str
+    user: UserResponse | None = None
+    email: str | None = None
+    role: str | None = None
+    permissions: list[str] | None = None
+    is_super_admin: bool = False

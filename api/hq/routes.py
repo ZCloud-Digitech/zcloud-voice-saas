@@ -114,8 +114,10 @@ async def hq_google_callback(code: str | None = None, state: str | None = None, 
         return fail("not_authorized")
     await service.audit(user, "hq.login.google")
     from api.services import gsheets
+    from api.services.auth.security_email import schedule_signin_alert
 
     await gsheets.record_auth_for_user("login", "google", user)
+    schedule_signin_alert(recipient_email=user.email, method="google.com", portal="hq")
     payload = _session_payload(user, admin)
     return RedirectResponse(_ui(f"/hq-admin/login#token={quote(payload['token'])}"), status_code=302)
 

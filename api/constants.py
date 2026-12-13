@@ -379,5 +379,9 @@ DEMO_TELEPHONY_CONFIG_ID = os.getenv("DEMO_TELEPHONY_CONFIG_ID", "")  # outbound
 # --- Phase 5: encrypted CRM/ERP vault + Firebase hybrid hooks ---
 # 32-byte key, base64 or hex (openssl rand -base64 32). Required to store CRM credentials.
 VAULT_ENCRYPTION_KEY = os.getenv("VAULT_ENCRYPTION_KEY", "")
-# Service-account JSON (raw or file path). Unset = Firebase SMS fallback / FCM push are disabled.
+# Service-account JSON (raw or file path). Unset = Firebase Admin / Storage / FCM / SMS are disabled.
 FIREBASE_SERVICE_ACCOUNT_JSON = os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON", "")
+FIREBASE_PROJECT_ID = os.getenv("FIREBASE_PROJECT_ID", "")
+FIREBASE_STORAGE_BUCKET = os.getenv("FIREBASE_STORAGE_BUCKET", "")
+FIREBASE_WEB_API_KEY = os.getenv("FIREBASE_WEB_API_KEY", "")
+FIREBASE_AUTH_DOMAIN = os.getenv("FIREBASE_AUTH_DOMAIN", "")
