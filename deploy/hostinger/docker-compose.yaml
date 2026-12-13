@@ -175,10 +175,12 @@ services:
       # raise this and do not naively replicate this service.
       FASTAPI_WORKERS: "1"
 
-      # Trust Traefik's X-Forwarded-Proto: https so request.url is https and
-      # inbound webhook signature checks pass. Narrow to the Docker subnet if
-      # you prefer.
-      FORWARDED_ALLOW_IPS: "*"
+      # Peers uvicorn believes X-Forwarded-For from. Never use "*": any caller could then fake their
+      # IP and slip past per-IP rate limits. The API still honours X-Forwarded-Proto from a proxy on
+      # the private network, so carrier webhook signatures keep working with the default.
+      FORWARDED_ALLOW_IPS: "${FORWARDED_ALLOW_IPS:-127.0.0.1}"
+      # true lets webhooks, tools and lookups reach hosts on your own network (e.g. a local n8n).
+      CLIENT_WEBHOOK_ALLOW_PRIVATE: "${CLIENT_WEBHOOK_ALLOW_PRIVATE:-false}"
 
       # TURN — must match coturn. TURN_HOST is the VPS public IP / TURN domain.
       # This stack always runs coturn, so TURN is unconditionally enabled.

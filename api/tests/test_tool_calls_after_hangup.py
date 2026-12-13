@@ -355,7 +355,9 @@ async def test_hangup_waits_for_http_booking_before_final_extraction(
     monkeypatch.setattr(
         custom_tool.httpx,
         "AsyncClient",
-        lambda **kwargs: async_client(transport=httpx.MockTransport(crm), **kwargs),
+        lambda **kwargs: async_client(
+            **{**kwargs, "transport": httpx.MockTransport(crm)}
+        ),
     )
     tool = SimpleNamespace(
         name="Save booking",

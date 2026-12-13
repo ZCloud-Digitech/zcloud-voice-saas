@@ -235,7 +235,7 @@ async def test_unverified_email_cannot_claim_a_super_admin(monkeypatch):
     )
     for portal in ("hq", "customer"):
         body = auth.FirebaseSessionRequest(id_token="t" * 40, portal=portal)
-        request = SimpleNamespace(client=None, headers={})
+        request = SimpleNamespace(client=None, headers={}, scope={})
         with pytest.raises(HTTPException) as exc:
             await auth.firebase_session(body, request)
         assert exc.value.status_code == 403

@@ -85,7 +85,11 @@ async def test_firebase_session_hq_super_admin_and_alert(monkeypatch):
     alert_mock = MagicMock()
     monkeypatch.setattr(auth_routes, "schedule_signin_alert", alert_mock)
 
-    req = SimpleNamespace(client=SimpleNamespace(host="10.0.0.1"), headers={"user-agent": "pytest"})
+    req = SimpleNamespace(
+        client=SimpleNamespace(host="10.0.0.1"),
+        headers={"user-agent": "pytest"},
+        scope={"client": ("10.0.0.1", 1)},
+    )
     resp = await auth_routes.firebase_session(
         FirebaseSessionRequest(id_token="valid-token", portal="hq"),
         req,

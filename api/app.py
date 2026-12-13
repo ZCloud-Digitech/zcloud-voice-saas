@@ -2,8 +2,6 @@
 
 import sentry_sdk
 
-from api.services.security.headers import SecurityHeadersMiddleware
-from api.services.security.rate_limit import RateLimitMiddleware
 from api.constants import (
     CORS_ALLOWED_ORIGINS,
     DEPLOYMENT_MODE,
@@ -11,6 +9,11 @@ from api.constants import (
     SENTRY_DSN,
 )
 from api.logging_config import ENVIRONMENT, setup_logging
+from api.services.security.headers import (
+    ForwardedProtoMiddleware,
+    SecurityHeadersMiddleware,
+)
+from api.services.security.rate_limit import RateLimitMiddleware
 
 # Set up logging and get the listener for cleanup
 setup_logging()
@@ -190,6 +193,7 @@ def _add_public_embed_cors_middleware() -> None:
 
 _add_public_embed_cors_middleware()
 app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(ForwardedProtoMiddleware)
 
 api_router = APIRouter()
 

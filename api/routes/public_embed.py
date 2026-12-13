@@ -33,6 +33,7 @@ from api.schemas.embed_chat import (
     PublicEmbedChatStreamEvent,
 )
 from api.schemas.widget_texts import WidgetTexts
+from api.services.security.rate_limit import client_ip as real_client_ip
 from api.services.workflow.embed_chat_limiter import allow_embed_chat_init
 from api.services.workflow.embed_context import sanitize_embed_context_variables
 from api.services.workflow.embed_session_service import (
@@ -421,7 +422,7 @@ async def _initialize_embed_session(
             session_token=session_token,
             embed_token_id=embed_token.id,
             workflow_run_id=workflow_run.id,
-            client_ip=request.client.host if request.client else None,
+            client_ip=real_client_ip(request.scope) if request.client else None,
             user_agent=request.headers.get("user-agent", "")[:500],
             origin=origin[:255],
             expires_at=datetime.now(UTC) + timedelta(hours=1),  # 1 hour expiry

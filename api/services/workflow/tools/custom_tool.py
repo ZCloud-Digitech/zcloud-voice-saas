@@ -18,6 +18,7 @@ from api.errors.failure import (
     redact_failure_message,
 )
 from api.services.configuration.masking import mask_key
+from api.services.security.outbound_url import pinned_transport
 from api.utils.credential_auth import build_auth_header
 from api.utils.template_renderer import (
     render_body_template,
@@ -472,7 +473,9 @@ async def execute_http_tool(
             f"Resolved preset parameters for '{tool.name}': {list(preset_arguments.keys())}"
         )
     try:
-        async with httpx.AsyncClient(timeout=timeout_seconds) as client:
+        async with httpx.AsyncClient(
+            timeout=timeout_seconds, transport=pinned_transport()
+        ) as client:
             response = await client.request(
                 method=method,
                 url=url,

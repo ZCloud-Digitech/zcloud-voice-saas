@@ -1137,7 +1137,7 @@ class TestExecuteHttpTool:
         real_client = httpx.AsyncClient
 
         def client_factory(**kwargs):
-            return real_client(transport=httpx.MockTransport(handler), **kwargs)
+            return real_client(**{**kwargs, "transport": httpx.MockTransport(handler)})
 
         with patch(
             "api.services.workflow.tools.custom_tool.httpx.AsyncClient",
@@ -1187,7 +1187,7 @@ class TestExecuteHttpTool:
         real_client = httpx.AsyncClient
 
         def client_factory(**kwargs):
-            return real_client(transport=httpx.MockTransport(handler), **kwargs)
+            return real_client(**{**kwargs, "transport": httpx.MockTransport(handler)})
 
         with (
             patch(

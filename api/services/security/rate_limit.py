@@ -116,6 +116,15 @@ def build_rules() -> list[Rule]:
     ]
 
 
+def is_own_proxy(peer: str) -> bool:
+    """True for peers on a private or platform-internal network."""
+    try:
+        address = ipaddress.ip_address(peer)
+    except ValueError:
+        return False
+    return address.is_private or address in _CGNAT
+
+
 def client_ip(scope) -> str:
     """Peer address; X-Forwarded-For is believed only when the peer is our own proxy.
 
@@ -125,12 +134,7 @@ def client_ip(scope) -> str:
     peer = (scope.get("client") or ("unknown",))[0]
     headers = dict(scope.get("headers") or [])
     forwarded = headers.get(b"x-forwarded-for", b"").decode("latin-1")
-    try:
-        address = ipaddress.ip_address(peer)
-        ours = address.is_private or address in _CGNAT
-    except ValueError:
-        ours = False
-    if ours and forwarded:
+    if is_own_proxy(peer) and forwarded:
         chain = [part.strip() for part in forwarded.split(",") if part.strip()]
         if chain:
             return chain[-min(max(_int("TRUSTED_PROXY_HOPS", 1), 1), len(chain))]
