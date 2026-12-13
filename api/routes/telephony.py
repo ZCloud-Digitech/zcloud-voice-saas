@@ -44,6 +44,7 @@ from api.services.telephony.outbound_readiness import (
     OutboundSetupIncompleteError,
     resolve_outbound_configuration_id,
 )
+from api.services.telephony.transfer_auth import require_transfer_token
 from api.services.telephony.transfer_event_protocol import (
     TransferEvent,
     TransferEventType,
@@ -1194,7 +1195,9 @@ async def handle_inbound_telephony(
         return generic_hangup_response()
 
 
-@router.post("/transfer-result/{transfer_id}")
+@router.post(
+    "/transfer-result/{transfer_id}", dependencies=[Depends(require_transfer_token)]
+)
 async def complete_transfer_function_call(transfer_id: str, request: Request):
     """Webhook endpoint to complete the function call with transfer result.
 

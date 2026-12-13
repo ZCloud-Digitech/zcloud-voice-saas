@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from api.services.telephony.providers.plivo.provider import PlivoProvider
+from api.services.telephony.transfer_auth import signed_transfer_url
 
 
 class _Response:
@@ -66,9 +67,15 @@ async def test_transfer_call_dials_destination_with_answer_and_hangup_urls():
     assert payload == {
         "to": "+15551230002",
         "from": "15551230001",
-        "answer_url": "https://backend.test/api/v1/telephony/plivo/transfer-xml/conference-1/transfer-1",
+        "answer_url": signed_transfer_url(
+            "https://backend.test/api/v1/telephony/plivo/transfer-xml/conference-1/transfer-1",
+            "transfer-1",
+        ),
         "answer_method": "POST",
-        "hangup_url": "https://backend.test/api/v1/telephony/plivo/transfer-result/transfer-1",
+        "hangup_url": signed_transfer_url(
+            "https://backend.test/api/v1/telephony/plivo/transfer-result/transfer-1",
+            "transfer-1",
+        ),
         "hangup_method": "POST",
         "ring_timeout": 20,
     }

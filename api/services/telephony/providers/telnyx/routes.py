@@ -6,7 +6,7 @@ provider registry — see ProviderSpec.router.
 
 import json
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from loguru import logger
 from pipecat.utils.run_context import set_current_run_id
 
@@ -23,6 +23,7 @@ from api.services.telephony.status_processor import (
     StatusCallbackRequest,
     _process_status_update,
 )
+from api.services.telephony.transfer_auth import require_transfer_token
 from api.services.telephony.transfer_event_protocol import (
     TransferContext,
     TransferEvent,
@@ -211,7 +212,10 @@ async def handle_telnyx_events(
     return {"status": "success"}
 
 
-@router.post("/telnyx/transfer-result/{transfer_id}")
+@router.post(
+    "/telnyx/transfer-result/{transfer_id}",
+    dependencies=[Depends(require_transfer_token)],
+)
 async def handle_telnyx_transfer_result(transfer_id: str, request: Request):
     """Handle Telnyx Call Control events for the transfer destination leg.
 

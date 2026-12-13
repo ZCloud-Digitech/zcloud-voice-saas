@@ -23,6 +23,7 @@ from api.services.telephony.base import (
     ProviderSyncResult,
     TelephonyProvider,
 )
+from api.services.telephony.transfer_auth import signed_transfer_url
 from api.utils.common import get_backend_endpoints
 from api.utils.telephony_address import normalize_telephony_address
 
@@ -602,9 +603,13 @@ class PlivoProvider(TelephonyProvider):
 
         backend_endpoint, _ = await get_backend_endpoints()
 
-        answer_url = f"{backend_endpoint}/api/v1/telephony/plivo/transfer-xml/{conference_name}/{transfer_id}"
-        hangup_url = (
-            f"{backend_endpoint}/api/v1/telephony/plivo/transfer-result/{transfer_id}"
+        answer_url = signed_transfer_url(
+            f"{backend_endpoint}/api/v1/telephony/plivo/transfer-xml/{conference_name}/{transfer_id}",
+            transfer_id,
+        )
+        hangup_url = signed_transfer_url(
+            f"{backend_endpoint}/api/v1/telephony/plivo/transfer-result/{transfer_id}",
+            transfer_id,
         )
 
         endpoint = f"{self.base_url}/Call/"

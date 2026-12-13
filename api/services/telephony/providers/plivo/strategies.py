@@ -7,6 +7,7 @@ from loguru import logger
 from pipecat.serializers.call_strategies import HangupStrategy, TransferStrategy
 
 from api.services.telephony.call_transfer_manager import get_call_transfer_manager
+from api.services.telephony.transfer_auth import signed_transfer_url
 from api.utils.common import get_backend_endpoints
 
 
@@ -34,9 +35,12 @@ class PlivoConferenceStrategy(TransferStrategy):
 
         backend_endpoint, _ = await get_backend_endpoints()
         conference_xml_url = (
-            f"{backend_endpoint}/api/v1/telephony/plivo/transfer-xml/"
-            f"{transfer_context.conference_name}/{transfer_context.transfer_id}"
-            "?leg=aleg"
+            signed_transfer_url(
+                f"{backend_endpoint}/api/v1/telephony/plivo/transfer-xml/"
+                f"{transfer_context.conference_name}/{transfer_context.transfer_id}",
+                transfer_context.transfer_id,
+            )
+            + "&leg=aleg"
         )
         call_endpoint = (
             f"https://api.plivo.com/v1/Account/{auth_id}/Call/{original_call_uuid}/"

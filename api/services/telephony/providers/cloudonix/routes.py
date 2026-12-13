@@ -6,7 +6,7 @@ provider registry — see ProviderSpec.router.
 
 import json
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from loguru import logger
 from pipecat.utils.run_context import set_current_run_id
 
@@ -18,6 +18,7 @@ from api.services.telephony.status_processor import (
     StatusCallbackRequest,
     _process_status_update,
 )
+from api.services.telephony.transfer_auth import require_transfer_token
 from api.services.telephony.transfer_event_protocol import (
     TransferEvent,
     TransferEventType,
@@ -37,7 +38,10 @@ _CLOUDONIX_TRANSFER_FAILURE_STATUSES = {
 }
 
 
-@router.post("/cloudonix/transfer-result/{transfer_id}")
+@router.post(
+    "/cloudonix/transfer-result/{transfer_id}",
+    dependencies=[Depends(require_transfer_token)],
+)
 async def handle_cloudonix_transfer_result(transfer_id: str, request: Request):
     """Drive transfer completion from the destination leg's session status.
 

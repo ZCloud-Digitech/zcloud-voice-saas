@@ -7,7 +7,7 @@ provider registry — see ProviderSpec.router.
 import json
 from xml.sax.saxutils import escape
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from loguru import logger
 from pipecat.utils.run_context import set_current_run_id
 from starlette.responses import HTMLResponse
@@ -19,6 +19,7 @@ from api.services.telephony.status_processor import (
     StatusCallbackRequest,
     _process_status_update,
 )
+from api.services.telephony.transfer_auth import require_transfer_token
 from api.services.telephony.transfer_event_protocol import (
     TransferEvent,
     TransferEventType,
@@ -157,7 +158,9 @@ async def handle_plivo_ring_callback(
 
 
 @router.post(
-    "/plivo/transfer-xml/{conference_name}/{transfer_id}", include_in_schema=False
+    "/plivo/transfer-xml/{conference_name}/{transfer_id}",
+    include_in_schema=False,
+    dependencies=[Depends(require_transfer_token)],
 )
 async def handle_plivo_transfer_xml(
     conference_name: str, transfer_id: str, request: Request
@@ -239,7 +242,11 @@ async def handle_plivo_transfer_xml(
     return _conference_xml_response(transfer_context.conference_name)
 
 
-@router.post("/plivo/transfer-result/{transfer_id}", include_in_schema=False)
+@router.post(
+    "/plivo/transfer-result/{transfer_id}",
+    include_in_schema=False,
+    dependencies=[Depends(require_transfer_token)],
+)
 async def handle_plivo_transfer_result(transfer_id: str, request: Request):
     """
     Plivo hangup callback for the outbound transfer destination.

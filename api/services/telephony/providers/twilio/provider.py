@@ -24,6 +24,7 @@ from api.services.telephony.base import (
 )
 from api.services.telephony.providers.twilio.introduction import introduction_urls
 from api.services.telephony.sip import first_sip_string, normalize_sip_headers
+from api.services.telephony.transfer_auth import signed_transfer_url
 from api.utils.common import get_backend_endpoints
 from api.utils.telephony_address import normalize_telephony_address
 
@@ -689,8 +690,9 @@ class TwilioProvider(TelephonyProvider):
 
         backend_endpoint, _ = await get_backend_endpoints()
 
-        status_callback_url = (
-            f"{backend_endpoint}/api/v1/telephony/transfer-result/{transfer_id}"
+        status_callback_url = signed_transfer_url(
+            f"{backend_endpoint}/api/v1/telephony/transfer-result/{transfer_id}",
+            transfer_id,
         )
 
         # Inline TwiML: when the destination answers, put them into the conference

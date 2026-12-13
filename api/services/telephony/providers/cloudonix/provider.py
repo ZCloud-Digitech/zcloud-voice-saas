@@ -26,6 +26,7 @@ from api.services.telephony.base import (
     TelephonyProvider,
 )
 from api.services.telephony.sip import first_sip_string, normalize_sip_headers
+from api.services.telephony.transfer_auth import signed_transfer_url
 from api.services.workflow.initial_context import merge_external_initial_context
 from api.utils.common import get_backend_endpoints
 from api.utils.telephony_address import normalize_telephony_address
@@ -1428,7 +1429,10 @@ class CloudonixProvider(TelephonyProvider):
             )
 
         backend_endpoint, _ = await get_backend_endpoints()
-        callback_url = f"{backend_endpoint}/api/v1/telephony/cloudonix/transfer-result/{transfer_id}"
+        callback_url = signed_transfer_url(
+            f"{backend_endpoint}/api/v1/telephony/cloudonix/transfer-result/{transfer_id}",
+            transfer_id,
+        )
 
         endpoint = f"{self.base_url}/calls/{self.domain_id}/application"
         data: Dict[str, Any] = {

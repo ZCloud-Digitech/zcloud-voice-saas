@@ -7,6 +7,7 @@ from api.services.telephony.providers.plivo.strategies import (
     PlivoConferenceStrategy,
     PlivoHangupStrategy,
 )
+from api.services.telephony.transfer_auth import signed_transfer_url
 
 
 class _Response:
@@ -88,7 +89,11 @@ async def test_transfer_strategy_redirects_original_call_to_conference_xml():
     assert session.post_calls[0][0].endswith("/Account/MA123/Call/original-call-uuid/")
     assert session.post_calls[0][1] == {
         "legs": "aleg",
-        "aleg_url": "https://backend.test/api/v1/telephony/plivo/transfer-xml/conference-1/transfer-1?leg=aleg",
+        "aleg_url": signed_transfer_url(
+            "https://backend.test/api/v1/telephony/plivo/transfer-xml/conference-1/transfer-1",
+            "transfer-1",
+        )
+        + "&leg=aleg",
         "aleg_method": "POST",
     }
     manager.remove_transfer_context.assert_not_awaited()

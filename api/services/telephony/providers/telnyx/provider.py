@@ -33,6 +33,7 @@ from api.services.telephony.base import (
     ProviderSyncResult,
     TelephonyProvider,
 )
+from api.services.telephony.transfer_auth import signed_transfer_url
 from api.utils.common import get_backend_endpoints
 from api.utils.telephony_address import normalize_telephony_address
 
@@ -797,8 +798,9 @@ class TelnyxProvider(TelephonyProvider):
         logger.info(f"Selected phone number {from_number} for Telnyx transfer call")
 
         backend_endpoint, _ = await get_backend_endpoints()
-        webhook_url = (
-            f"{backend_endpoint}/api/v1/telephony/telnyx/transfer-result/{transfer_id}"
+        webhook_url = signed_transfer_url(
+            f"{backend_endpoint}/api/v1/telephony/telnyx/transfer-result/{transfer_id}",
+            transfer_id,
         )
 
         payload = {

@@ -14,6 +14,7 @@ from loguru import logger
 from api.services.telephony import call_transfer_manager
 from api.services.telephony.providers.twilio import provider as provider_module
 from api.services.telephony.providers.twilio.provider import TwilioProvider
+from api.services.telephony.transfer_auth import signed_transfer_url
 
 ACCOUNT_NUMBER = "+15555550111"
 CALLER_NUMBER = "+15555550222"
@@ -123,7 +124,9 @@ async def test_sip_transfer_preserves_inbound_caller(
             fromstring(data["Twiml"]).find("Dial/Conference").text
             == "transfer-conference"
         )
-        assert data["StatusCallback"].endswith("/transfer-result/tx-1")
+        assert data["StatusCallback"].endswith(
+            signed_transfer_url("/transfer-result/tx-1", "tx-1")
+        )
     assert result["call_sid"] == "CA-destination"
     assert result["from_number"] == CALLER_NUMBER
 
