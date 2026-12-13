@@ -14,7 +14,6 @@ ARQ jobs. The DB row is the source of truth; this task is idempotent and only
 acts on a delivery that is still ``pending``.
 """
 
-import asyncio
 import json
 import re
 from datetime import UTC, datetime, timedelta
@@ -35,9 +34,9 @@ from api.errors.failure import (
     classify_http_response,
     log_failure,
 )
+from api.services.security.outbound_url import pinned_transport
 from api.tasks.function_names import FunctionNames
 from api.utils.credential_auth import build_auth_header
-from api.utils.url_security import validate_user_configured_service_url
 
 # HTTP statuses that are worth retrying even though the server answered.
 _RETRYABLE_STATUS_CODES = {408, 425, 429, 500, 502, 503, 504}
@@ -290,12 +289,7 @@ async def deliver_webhook(_ctx, delivery_id: int) -> None:
             headers=headers,
         )
 
-        await asyncio.to_thread(
-            validate_user_configured_service_url,
-            delivery.endpoint_url,
-            field_name="Webhook URL",
-        )
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(transport=pinned_transport()) as client:
             if method in ("POST", "PUT", "PATCH"):
                 response = await client.request(
                     method=method,

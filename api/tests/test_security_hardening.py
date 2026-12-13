@@ -5,6 +5,7 @@ import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import httpcore
 import httpx
 import pytest
 from fastapi import FastAPI, HTTPException
@@ -414,3 +415,32 @@ async def test_impersonation_is_audited(monkeypatch):
         superuser.ImpersonateRequest(provider_user_id="u1"), SimpleNamespace(id=1)
     )
     assert log.await_args.args[1] == "superuser.impersonate"
+
+
+@pytest.mark.asyncio
+async def test_workflow_clients_refuse_private_hosts_even_in_oss_mode(monkeypatch):
+    monkeypatch.setattr(constants, "DEPLOYMENT_MODE", "oss")
+    async with httpx.AsyncClient(transport=outbound_url.pinned_transport()) as client:
+        with pytest.raises(httpx.ConnectError, match="not public"):
+            await client.get("http://127.0.0.1:9/hook")
+
+
+@pytest.mark.asyncio
+async def test_next_address_is_tried_when_one_is_unreachable(monkeypatch):
+    monkeypatch.setitem(
+        outbound_url.ssrf_deps,
+        "resolve",
+        AsyncMock(return_value=["2606:4700::1", "93.184.216.34", "93.184.216.35"]),
+    )
+    tried = []
+
+    async def connect(host, *args):
+        tried.append(host)
+        if len(tried) < 3:
+            raise httpcore.ConnectError("unreachable")
+        return "stream"
+
+    backend = outbound_url._PinnedBackend()
+    monkeypatch.setattr(backend._inner, "connect_tcp", connect)
+    assert await backend.connect_tcp("example.com", 443) == "stream"
+    assert tried == ["93.184.216.34", "93.184.216.35", "2606:4700::1"]

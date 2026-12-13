@@ -58,7 +58,15 @@ class _PinnedBackend(httpcore.AsyncNetworkBackend):
                 _is_public(ipaddress.ip_address(a)) for a in addresses
             ):
                 raise httpcore.ConnectError("Address is not public")
-            host = addresses[0]
+            # Not every address of a host is reachable (no IPv6 route, one node down).
+            *fallbacks, host = sorted(addresses, key=lambda a: ":" in a)  # IPv4 first
+            for address in fallbacks:
+                try:
+                    return await self._inner.connect_tcp(
+                        address, port, timeout, local_address, socket_options
+                    )
+                except (httpcore.ConnectError, httpcore.ConnectTimeout):
+                    continue
         return await self._inner.connect_tcp(
             host, port, timeout, local_address, socket_options
         )
