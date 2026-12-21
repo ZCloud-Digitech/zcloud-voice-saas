@@ -2,7 +2,6 @@
 
 import { useCallback } from 'react';
 
-import { useAppConfig } from '@/context/AppConfigContext';
 import { resolveBrowserBackendUrl } from '@/lib/apiClient';
 import { useAuth } from '@/lib/auth';
 
@@ -63,8 +62,7 @@ export async function architectRequest<T>(
 
 export function useArchitectApi() {
     const { getAccessToken } = useAuth();
-    const { config } = useAppConfig();
-    const baseUrl = resolveBrowserBackendUrl(config?.backendApiEndpoint);
+    const baseUrl = resolveBrowserBackendUrl();
     const call = useCallback(async <T,>(path: string, body: unknown) => {
         const token = await getAccessToken();
         return architectRequest<T>(baseUrl, path, token, body);

@@ -1,0 +1,23 @@
+{
+  "apphosting": [
+    {
+      "backendId": "zcloud-voice-ui",
+      "rootDir": "ui",
+      "ignore": [
+        ".git",
+        "**/node_modules",
+        "**/.next",
+        "**/.env*",
+        "venv",
+        "api",
+        "pipecat",
+        "evals",
+        "sdk",
+        "dograh_pcm_cache",
+        "run",
+        "firebase-debug.log",
+        "firebase-debug.*.log"
+      ]
+    }
+  ]
+}

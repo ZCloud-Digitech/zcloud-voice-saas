@@ -102,6 +102,17 @@ ENABLE_PROMETHEUS_METRICS = (
 # Storage Configuration
 ENABLE_AWS_S3 = os.getenv("ENABLE_AWS_S3", "false").lower() == "true"
 
+# Firebase Storage is a Google Cloud Storage bucket, which speaks the S3 protocol
+# when given HMAC keys. Used when a bucket and keys are present and neither S3 nor
+# MinIO has been configured explicitly.
+USE_FIREBASE_STORAGE = bool(
+    os.getenv("FIREBASE_STORAGE_BUCKET")
+    and os.getenv("AWS_ACCESS_KEY_ID")
+    and os.getenv("ENABLE_AWS_S3") is None
+    and not os.getenv("MINIO_ENDPOINT")
+)
+ENABLE_AWS_S3 = ENABLE_AWS_S3 or USE_FIREBASE_STORAGE
+
 # MinIO Configuration
 MINIO_ENDPOINT = os.getenv("MINIO_ENDPOINT", "localhost:9000")
 # Full URL (scheme + host) browsers use to reach object storage. Derives from
@@ -129,6 +140,16 @@ S3_REGION = os.environ.get("S3_REGION", "us-east-1")
 S3_ENDPOINT_URL = os.environ.get("S3_ENDPOINT_URL")
 S3_SIGNATURE_VERSION = os.environ.get("S3_SIGNATURE_VERSION")
 S3_ADDRESSING_STYLE = os.environ.get("S3_ADDRESSING_STYLE")
+
+if USE_FIREBASE_STORAGE:
+    S3_BUCKET = S3_BUCKET or os.environ["FIREBASE_STORAGE_BUCKET"].strip()
+    S3_REGION = os.environ.get("S3_REGION", "auto")
+    S3_ENDPOINT_URL = S3_ENDPOINT_URL or "https://storage.googleapis.com"
+    S3_SIGNATURE_VERSION = S3_SIGNATURE_VERSION or "s3v4"
+    S3_ADDRESSING_STYLE = S3_ADDRESSING_STYLE or "path"
+    # GCS rejects the integrity checksums newer botocore adds by default.
+    os.environ.setdefault("AWS_REQUEST_CHECKSUM_CALCULATION", "when_required")
+    os.environ.setdefault("AWS_RESPONSE_CHECKSUM_VALIDATION", "when_required")
 
 # Sentry configuration
 SENTRY_DSN = os.getenv("SENTRY_DSN")

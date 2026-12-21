@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { docsUrl } from "@/constants/documentation";
 import { useAppConfig } from "@/context/AppConfigContext";
-import { resolveBrowserBackendUrl } from "@/lib/apiClient";
+import { resolvePublicBackendUrl } from "@/lib/apiClient";
 import { copyTextToClipboard } from "@/lib/clipboard";
 
 const MCP_PATH = "/api/v1/mcp/";
@@ -19,7 +19,7 @@ export function MCPSection() {
   // Backend URL: the address the deployment runs on (a private IP when the backend
   // sits on one). Tunnel URL, when present: the publicly reachable Cloudflare tunnel
   // URL externally-hosted assistants should use to reach an otherwise-private host.
-  const backendUrl = resolveBrowserBackendUrl(config?.backendApiEndpoint);
+  const backendUrl = resolvePublicBackendUrl(config?.backendApiEndpoint);
   const tunnelUrl = config?.tunnelUrl ?? null;
 
   const endpoints = [

@@ -7,6 +7,7 @@ passes straight through.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import ipaddress
 import json
 import os
@@ -133,6 +134,14 @@ def client_ip(scope) -> str:
     """
     peer = (scope.get("client") or ("unknown",))[0]
     headers = dict(scope.get("headers") or [])
+    # The UI proxy names the real caller and proves itself with a shared secret.
+    secret = os.getenv("PROXY_SHARED_SECRET", "")
+    if secret and hmac.compare_digest(
+        headers.get(b"x-zcv-proxy-secret", b""), secret.encode()
+    ):
+        proxied = headers.get(b"x-zcv-client-ip", b"").decode("latin-1").strip()
+        if proxied:
+            return proxied
     forwarded = headers.get(b"x-forwarded-for", b"").decode("latin-1")
     if is_own_proxy(peer) and forwarded:
         chain = [part.strip() for part in forwarded.split(",") if part.strip()]

@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { client } from "@/client/client.gen";
 import { getTurnCredentialsApiV1TurnCredentialsGet, validateUserConfigurationsApiV1UserConfigurationsUserValidateGet, validateWorkflowApiV1WorkflowWorkflowIdValidatePost } from "@/client/sdk.gen";
 import { TurnCredentialsResponse } from "@/client/types.gen";
 import { WorkflowValidationError } from "@/components/flow/types";
 import type { ConversationNodeTransitionItem, RealtimeFeedbackMessage as FeedbackMessage } from "@/components/workflow/conversation";
 import { isLlmTtfb } from "@/components/workflow/conversation/adapters/fromRealtimeFeedback";
 import { useAppConfig } from "@/context/AppConfigContext";
-import { resolveBrowserBackendUrl } from '@/lib/apiClient';
+import { resolveBrowserWebSocketUrl } from '@/lib/apiClient';
 import { detailFromError } from '@/lib/apiError';
 import logger from '@/lib/logger';
 
@@ -118,17 +117,9 @@ export const useWebSocketRTC = ({ workflowId, workflowRunId, accessToken, initia
     const interruptWarningShownRef = useRef(false);
 
     const getWebSocketUrl = useCallback(() => {
-        // Single source of truth for the browser→API base URL: the centrally
-        // resolved API client config (NEXT_PUBLIC_BACKEND_URL → the backend
-        // endpoint reported by /health → window.location.origin), seeded by
-        // createClientConfig and upgraded by AppConfigProvider. The backend now
-        // reports the endpoint it runs on, so the old localhost autodetect that
-        // forced :8000 (back when an unset endpoint fell through to the UI origin)
-        // is no longer needed.
-        const baseUrl = client.getConfig().baseUrl || resolveBrowserBackendUrl();
-        const wsUrl = baseUrl.replace(/^http/, 'ws');
+        const wsUrl = resolveBrowserWebSocketUrl(appConfig?.backendApiEndpoint);
         return `${wsUrl}/api/v1/ws/signaling/${workflowId}/${workflowRunId}?token=${accessToken}`;
-    }, [workflowId, workflowRunId, accessToken]);
+    }, [workflowId, workflowRunId, accessToken, appConfig?.backendApiEndpoint]);
 
     const closePeerConnection = useCallback((pc: RTCPeerConnection | null, delayClose = false) => {
         if (!pc) return;

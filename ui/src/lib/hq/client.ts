@@ -1,6 +1,5 @@
 "use client";
 
-import { useAppConfig } from "@/context/AppConfigContext";
 import { resolveBrowserBackendUrl } from "@/lib/apiClient";
 
 // Small fetch wrapper for the /api/v1/hq/* and /api/v1/public/* endpoints.
@@ -51,8 +50,7 @@ export const hqSession = {
 };
 
 export function useHqBackendUrl(): string {
-  const { config } = useAppConfig();
-  return resolveBrowserBackendUrl(config?.backendApiEndpoint);
+  return resolveBrowserBackendUrl();
 }
 
 export async function hqRequest<T>(

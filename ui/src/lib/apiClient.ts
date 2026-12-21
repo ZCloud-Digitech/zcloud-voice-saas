@@ -6,28 +6,35 @@ export function getServerBackendUrl() {
 }
 
 /**
- * Resolve the base URL the browser should use to reach the backend API.
+ * Base URL for every browser HTTP call: always the UI's own origin.
  *
- * Precedence:
- *   1. NEXT_PUBLIC_BACKEND_URL — explicit build-time operator config, always wins.
- *   2. backendApiEndpoint — the URL the backend reports it is running on via /health
- *      (surfaced through AppConfigContext). This is the address the browser actually
- *      reaches the backend at; for a backend on a private IP it is that private IP.
- *      Unknown at module init, so createClientConfig seeds without it and
- *      AppConfigProvider upgrades the client once /health resolves.
- *   3. window.location.origin — same-origin public deployment.
- *
- * This is the browser→API order. It is intentionally NOT tunnel-aware: the
- * Cloudflare tunnel URL is only for externally-hosted consumers (telephony
- * webhooks, MCP, external API triggers) that cannot reach a private IP — see
- * resolveWebhookBaseUrl.
+ * `/api/v1/[...path]` proxies these to BACKEND_URL on the server, so the browser
+ * never makes a cross-origin API request and CORS never applies.
  */
-export function resolveBrowserBackendUrl(backendApiEndpoint?: string | null): string {
+export function resolveBrowserBackendUrl(): string {
+    return typeof window !== 'undefined' ? window.location.origin : '';
+}
+
+/**
+ * Public URL of the backend itself, for addresses handed to external clients
+ * (MCP, webhooks). Never use it for the browser's own HTTP calls.
+ */
+export function resolvePublicBackendUrl(backendApiEndpoint?: string | null): string {
     return (
         process.env.NEXT_PUBLIC_BACKEND_URL ||
         backendApiEndpoint ||
-        (typeof window !== 'undefined' ? window.location.origin : '')
+        resolveBrowserBackendUrl()
     );
+}
+
+/**
+ * Base ws(s):// URL for live audio signaling sockets. These go straight to the
+ * backend because the Next.js route handler cannot proxy a WebSocket upgrade.
+ */
+export function resolveBrowserWebSocketUrl(backendApiEndpoint?: string | null): string {
+    const url =
+        process.env.NEXT_PUBLIC_WS_BACKEND_URL || resolvePublicBackendUrl(backendApiEndpoint);
+    return url.replace(/^http/, 'ws').replace(/\/+$/, '');
 }
 
 export const createClientConfig: CreateClientConfig = (config) => {
@@ -38,9 +45,6 @@ export const createClientConfig: CreateClientConfig = (config) => {
     if (isServer) {
         baseUrl = getServerBackendUrl();
     } else {
-        // The backend-reported endpoint is not known yet at module init;
-        // AppConfigProvider upgrades the client base URL once /health reports it
-        // (when no explicit NEXT_PUBLIC_BACKEND_URL is configured).
         baseUrl = resolveBrowserBackendUrl();
     }
 

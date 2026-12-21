@@ -1,6 +1,8 @@
 import asyncio
 import io
 import json
+import os
+import socket
 from typing import Any, Dict, Optional
 
 from loguru import logger
@@ -8,6 +10,18 @@ from minio import Minio
 from minio.error import S3Error
 
 from .base import AsyncReadable, BaseFileSystem
+
+
+def _is_reachable(endpoint: str, secure: bool, timeout: float = 1.0) -> bool:
+    """One quick TCP connect, so an absent MinIO cannot stall process start."""
+    host, _, port = endpoint.rpartition(":")
+    if not host or not port.isdigit():
+        host, port = endpoint, "443" if secure else "80"
+    try:
+        with socket.create_connection((host.strip("[]"), int(port)), timeout=timeout):
+            return True
+    except OSError:
+        return False
 
 
 class MinioFileSystem(BaseFileSystem):
@@ -53,6 +67,15 @@ class MinioFileSystem(BaseFileSystem):
         self.client = Minio(
             endpoint, access_key=access_key, secret_key=secret_key, secure=secure
         )
+
+        # The SDK retries an unreachable server for tens of seconds, so check first.
+        if os.getenv("ENABLE_MINIO", "true").lower() == "false":
+            return
+        if not _is_reachable(endpoint, secure):
+            logger.warning(
+                f"MinIO at {endpoint} is unreachable; skipping bucket setup"
+            )
+            return
 
         # Ensure bucket exists and configure anonymous access (using internal client)
         try:

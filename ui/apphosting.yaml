@@ -1,0 +1,62 @@
+# Firebase App Hosting config for the UI. App Hosting reads this from the app
+# root (ui/), not the repository root. Secrets are written by
+# scripts/deploy_firebase_stack.sh; see docs/firebase-cloudrun-deploy.md.
+runConfig:
+  minInstances: 0
+  maxInstances: 4
+  concurrency: 80
+  cpu: 1
+  memoryMiB: 1024
+
+env:
+  # The production build runs out of memory with Node's default heap.
+  - variable: NODE_OPTIONS
+    value: --max-old-space-size=6144
+    availability: [BUILD]
+  - variable: BACKEND_URL
+    secret: BACKEND_URL
+    availability: [BUILD, RUNTIME]
+  # Shown to external clients (MCP, webhooks). Browser HTTP calls ignore it.
+  - variable: NEXT_PUBLIC_BACKEND_URL
+    secret: BACKEND_URL
+    availability: [BUILD, RUNTIME]
+  - variable: NEXT_PUBLIC_WS_BACKEND_URL
+    secret: NEXT_PUBLIC_WS_BACKEND_URL
+    availability: [BUILD, RUNTIME]
+  - variable: PROXY_SHARED_SECRET
+    secret: PROXY_SHARED_SECRET
+    availability: [RUNTIME]
+  # App Hosting's load balancer appends "<client>, <balancer>" to X-Forwarded-For.
+  - variable: PROXY_CLIENT_IP_HOPS
+    value: "2"
+    availability: [RUNTIME]
+  - variable: NEXT_PUBLIC_FIREBASE_API_KEY
+    secret: NEXT_PUBLIC_FIREBASE_API_KEY
+    availability: [BUILD, RUNTIME]
+  - variable: NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
+    secret: NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
+    availability: [BUILD, RUNTIME]
+  - variable: NEXT_PUBLIC_FIREBASE_PROJECT_ID
+    secret: NEXT_PUBLIC_FIREBASE_PROJECT_ID
+    availability: [BUILD, RUNTIME]
+  - variable: NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET
+    secret: NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET
+    availability: [BUILD, RUNTIME]
+  - variable: NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID
+    secret: NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID
+    availability: [BUILD, RUNTIME]
+  - variable: NEXT_PUBLIC_FIREBASE_APP_ID
+    secret: NEXT_PUBLIC_FIREBASE_APP_ID
+    availability: [BUILD, RUNTIME]
+  - variable: NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID
+    secret: NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID
+    availability: [BUILD, RUNTIME]
+  - variable: NEXT_PUBLIC_RAZORPAY_KEY_ID
+    secret: NEXT_PUBLIC_RAZORPAY_KEY_ID
+    availability: [BUILD, RUNTIME]
+  - variable: NEXT_PUBLIC_APP_NAME
+    value: "Z Cloud Voice"
+    availability: [BUILD, RUNTIME]
+  - variable: NEXT_PUBLIC_NODE_ENV
+    value: production
+    availability: [BUILD, RUNTIME]

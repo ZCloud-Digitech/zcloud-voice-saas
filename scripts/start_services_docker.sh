@@ -6,7 +6,7 @@ set -e
 ###############################################################################
 
 BASE_DIR="$(cd "$(dirname "$(dirname "${BASH_SOURCE[0]}")")" && pwd)"
-ENV_FILE="$BASE_DIR/api/.env"
+ENV_FILE="${ENV_FILE:-$BASE_DIR/api/.env}"
 
 ARQ_WORKERS=${ARQ_WORKERS:-1}
 FASTAPI_WORKERS=${FASTAPI_WORKERS:-1}
@@ -27,7 +27,11 @@ fi
 ### 2) Run migrations
 ###############################################################################
 
-alembic -c "$BASE_DIR/api/alembic.ini" upgrade head
+# Set RUN_MIGRATIONS=false where a separate release job migrates (Cloud Run), so
+# cold starts do not wait on the database.
+if [[ "${RUN_MIGRATIONS:-true}" == "true" ]]; then
+  alembic -c "$BASE_DIR/api/alembic.ini" upgrade head
+fi
 
 ###############################################################################
 ### 3) Signal handling — forward TERM/INT to children for clean docker stop

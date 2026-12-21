@@ -1,0 +1,18 @@
+# Context for the API image build (api/Dockerfile copies api, pipecat, scripts, docs).
+.git
+**/.git
+**/.env
+**/.env.*
+**/node_modules
+**/__pycache__
+**/*.pyc
+venv
+.venv
+ui
+evals
+sdk
+dograh_pcm_cache
+run
+logs
+.claude
+.vercel

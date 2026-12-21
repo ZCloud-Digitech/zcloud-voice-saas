@@ -36,7 +36,28 @@ function createRequestHeaders(request: NextRequest) {
   headers.delete("content-length");
   headers.delete("host");
 
+  setClientIpHeaders(headers);
+
   return headers;
+}
+
+// Every proxied request reaches the backend from this server's address, so tell
+// it who the real caller is. The backend only believes this with the shared secret.
+function setClientIpHeaders(headers: Headers) {
+  headers.delete("x-zcv-client-ip");
+  headers.delete("x-zcv-proxy-secret");
+
+  const secret = process.env.PROXY_SHARED_SECRET;
+  const chain = (headers.get("x-forwarded-for") ?? "")
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (!secret || chain.length === 0) return;
+
+  // Count from the right: entries the caller can forge are on the left.
+  const hops = Math.max(Number(process.env.PROXY_CLIENT_IP_HOPS) || 1, 1);
+  headers.set("x-zcv-client-ip", chain[chain.length - Math.min(hops, chain.length)]);
+  headers.set("x-zcv-proxy-secret", secret);
 }
 
 function createResponseHeaders(response: Response) {
@@ -66,11 +87,30 @@ async function getRequestBody(request: NextRequest) {
   return request.arrayBuffer();
 }
 
+// Redirects within the backend are followed here (the browser cannot reach its
+// internal address); redirects elsewhere, e.g. to Google sign-in, go to the browser.
+async function fetchBackend(url: string, init: RequestInit) {
+  const backendHost = new URL(url).host;
+  let target = url;
+  let response = await fetch(target, { ...init, redirect: "manual" });
+
+  for (let i = 0; i < 3; i++) {
+    const location = response.headers.get("location");
+    if (![307, 308].includes(response.status) || !location) break;
+    const next = new URL(location, target);
+    if (next.host !== backendHost) break;
+    target = next.toString();
+    response = await fetch(target, { ...init, redirect: "manual" });
+  }
+
+  return response;
+}
+
 async function proxyRequest(request: NextRequest) {
   const backendUrl = buildBackendUrl(request);
 
   try {
-    const response = await fetch(backendUrl, {
+    const response = await fetchBackend(backendUrl, {
       method: request.method,
       headers: createRequestHeaders(request),
       body: await getRequestBody(request),
