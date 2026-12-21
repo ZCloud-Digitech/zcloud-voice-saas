@@ -2,7 +2,7 @@
 .venv
 venv
 pipecat
-api
+/api
 dograh_pcm_cache
 evals
 examples
