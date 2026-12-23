@@ -63,11 +63,27 @@ start() {
 ### 4) Start services (logs go to stdout for `docker logs`)
 ###############################################################################
 
-# ari_manager and campaign_orchestrator are optional; each defaults to on and
-# can be turned off (e.g. for an API/worker-only replica) by setting the flag to
-# "false" in the container env / docker-compose .env.
-ENABLE_ARI_MANAGER=${ENABLE_ARI_MANAGER:-true}
-ENABLE_CAMPAIGN_ORCHESTRATOR=${ENABLE_CAMPAIGN_ORCHESTRATOR:-true}
+LOW_MEMORY_MODE=${LOW_MEMORY_MODE:-false}
+
+if [[ "$LOW_MEMORY_MODE" == "true" ]]; then
+  echo "LOW_MEMORY_MODE=true: skipping ari_manager and campaign_orchestrator; running 1 uvicorn worker on port ${PORT:-8000}"
+  ENABLE_ARI_MANAGER=false
+  ENABLE_CAMPAIGN_ORCHESTRATOR=false
+  FASTAPI_WORKERS=1
+  UVICORN_BASE_PORT=${PORT:-8000}
+  ENABLE_ARQ=${ENABLE_ARQ:-false}
+else
+  # ari_manager and campaign_orchestrator are optional; each defaults to on and
+  # can be turned off (e.g. for an API/worker-only replica) by setting the flag to
+  # "false" in the container env / docker-compose .env.
+  ENABLE_ARI_MANAGER=${ENABLE_ARI_MANAGER:-true}
+  ENABLE_CAMPAIGN_ORCHESTRATOR=${ENABLE_CAMPAIGN_ORCHESTRATOR:-true}
+  ENABLE_ARQ=${ENABLE_ARQ:-true}
+fi
+
+if [[ "$ENABLE_ARQ" != "true" ]]; then
+  ARQ_WORKERS=0
+fi
 
 if [[ "$ENABLE_ARI_MANAGER" == "true" ]]; then
   start ari_manager           python -m api.services.telephony.ari_manager
